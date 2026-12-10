@@ -1,0 +1,35 @@
+# Environment & secrets (NEVER commit real keys)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Local planning / reference docs (kept local only)
+docs/
+AGENTS.md
+CLAUDE.md
+*.zip
+
+# Python & virtual environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+

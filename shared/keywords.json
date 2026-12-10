@@ -1,0 +1,937 @@
+{
+ "_about": "Machine-readable copy of Rule Language §1.5 and §2 (keyword table). Shared by engine and compiler. FROZEN: change only with whole-team agreement, logged in docs/DECISIONS.md. If this file and the spec ever differ, the spec wins.",
+ "_semantics": {
+  "window": "past event counts if its ts is in [t - window_min*60s, t], both ends included (seconds math).",
+  "include_current": "true = the current event is also counted if it matches types/filter/key. false = only earlier history.",
+  "key": "past event counts only if it has the same value at this path as the current event. If the CURRENT event has no value at the key, the feature is missing (null). A past event with no value there never counts.",
+  "empty": "value when nothing counts: 0 for count/sum/distinct, null (missing) for max/latest_value/minutes_since.",
+  "distinct": "count different values of value_field; values of different JSON types differ (1, \"1\", true are 3 values).",
+  "sum": "events without value_field are skipped.",
+  "latest_value": "take the LATEST earlier matching event; return its value_field; missing if none or if that event lacks the field (do not look further back).",
+  "minutes_since": "floor((t_now - t_latest_match) / 60 s). Missing if none.",
+  "filter_is_missing": "filter op is_missing = the field is absent or null.",
+  "history": "every valid, non-duplicate event already processed in this night, in seq order, whatever its decision; includes events from before the RULES_UPDATE that introduced the rule."
+ },
+ "money_out_types": [
+  "TRANSFER",
+  "MFS_CASHOUT",
+  "CARD_TXN",
+  "BILL_PAY"
+ ],
+ "money_in_types": [
+  "SALARY_CREDIT",
+  "REMITTANCE_IN"
+ ],
+ "event_types": [
+  "ANALYST_VERDICT",
+  "BENEFICIARY_ADD",
+  "BILL_PAY",
+  "CARD_TXN",
+  "DEVICE_CHANGE",
+  "LOGIN",
+  "MFS_CASHOUT",
+  "PASSWORD_RESET",
+  "REMITTANCE_IN",
+  "RULES_UPDATE",
+  "SALARY_CREDIT",
+  "SESSION_END",
+  "SESSION_START",
+  "SIM_SWAP",
+  "TRANSFER"
+ ],
+ "event_fields": [
+  "event.type",
+  "event.amount",
+  "event.account_id",
+  "event.customer.id",
+  "event.customer.segment",
+  "event.customer.age_band",
+  "event.customer.account_age_days",
+  "event.customer.last_active_days",
+  "event.customer.avg_monthly_out",
+  "event.customer.home_geo",
+  "event.geo",
+  "event.device_id",
+  "event.rail",
+  "event.memo",
+  "event.counterparty.account_id",
+  "event.counterparty.bank",
+  "event.counterparty.name",
+  "event.counterparty.first_seen",
+  "event.agent_id",
+  "event.card_id",
+  "event.merchant.id",
+  "event.merchant.category",
+  "event.merchant.country",
+  "event.entry_mode",
+  "event.biller_category",
+  "event.source",
+  "event.source_country",
+  "event.success",
+  "event.old_device_id",
+  "event.new_device_id",
+  "event.method",
+  "event.beneficiary.account_id",
+  "event.beneficiary.bank",
+  "event.beneficiary.name",
+  "event.ref_seq",
+  "event.verdict"
+ ],
+ "builtins": {
+  "account.balance": {
+   "type": "integer",
+   "applies_to": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "definition": "Available balance of account_id just before this event."
+  },
+  "txn.hour": {
+   "type": "integer",
+   "applies_to": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "definition": "Hour (0-23) on a Dhaka clock when the event happened (from ts)."
+  },
+  "txn.geo_is_home": {
+   "type": "boolean",
+   "applies_to": [
+    "TRANSFER",
+    "MFS_CASHOUT"
+   ],
+   "definition": "event.geo == event.customer.home_geo (exact). Missing on money-out events without geo (CARD_TXN, BILL_PAY)."
+  },
+  "txn.amount_pct_of_monthly_avg": {
+   "type": "integer",
+   "applies_to": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "definition": "(amount * 100) // max(1, customer.avg_monthly_out)"
+  },
+  "counterparty.is_new": {
+   "type": "boolean",
+   "applies_to": [
+    "TRANSFER"
+   ],
+   "definition": "counterparty.first_seen is null."
+  },
+  "counterparty.first_seen_days": {
+   "type": "integer",
+   "applies_to": [
+    "TRANSFER"
+   ],
+   "definition": "Calendar days (Dhaka) from first_seen date to the event's date. Missing if first_seen is null."
+  },
+  "counterparty.confirmed_fraud": {
+   "type": "boolean",
+   "applies_to": [
+    "TRANSFER"
+   ],
+   "definition": "true if an earlier ANALYST_VERDICT FRAUD named a transfer to this payee account; otherwise false."
+  },
+  "counterparty.mins_since_beneficiary_add": {
+   "type": "integer",
+   "applies_to": [
+    "TRANSFER"
+   ],
+   "definition": "Whole minutes since this customer's latest earlier BENEFICIARY_ADD with beneficiary.account_id == counterparty.account_id. Missing if never."
+  }
+ },
+ "features": [
+  {
+   "name": "f.agents_90m",
+   "agg": "distinct",
+   "types": [
+    "MFS_CASHOUT"
+   ],
+   "key": "account_id",
+   "window_min": 90,
+   "include_current": true,
+   "value_field": "agent_id",
+   "filter": null,
+   "empty": 0,
+   "definition": "Different agent_id values among MFS cash-outs of the same account in the 90 minutes before (current counts if it qualifies)."
+  },
+  {
+   "name": "f.bills_20m",
+   "agg": "count",
+   "types": [
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 20,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier bill payments of the same account in the 20 minutes before."
+  },
+  {
+   "name": "f.card_30m",
+   "agg": "count",
+   "types": [
+    "CARD_TXN"
+   ],
+   "key": "card_id",
+   "window_min": 30,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier card payments of the same card in the 30 minutes before."
+  },
+  {
+   "name": "f.card_cnt_5m",
+   "agg": "count",
+   "types": [
+    "CARD_TXN"
+   ],
+   "key": "card_id",
+   "window_min": 5,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier card payments of the same card in the 5 minutes before."
+  },
+  {
+   "name": "f.card_count_10m",
+   "agg": "count",
+   "types": [
+    "CARD_TXN"
+   ],
+   "key": "card_id",
+   "window_min": 10,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier card payments of the same card in the 10 minutes before."
+  },
+  {
+   "name": "f.card_max_120m",
+   "agg": "max",
+   "types": [
+    "CARD_TXN"
+   ],
+   "key": "card_id",
+   "window_min": 120,
+   "include_current": true,
+   "value_field": "amount",
+   "filter": null,
+   "empty": null,
+   "definition": "Largest amount among card payments of the same card in the 120 minutes before (current counts if it qualifies). Missing if none."
+  },
+  {
+   "name": "f.card_max_30m",
+   "agg": "max",
+   "types": [
+    "CARD_TXN"
+   ],
+   "key": "card_id",
+   "window_min": 30,
+   "include_current": false,
+   "value_field": "amount",
+   "filter": null,
+   "empty": null,
+   "definition": "Largest amount among earlier card payments of the same card in the 30 minutes before. Missing if none."
+  },
+  {
+   "name": "f.card_txn_15m",
+   "agg": "count",
+   "types": [
+    "CARD_TXN"
+   ],
+   "key": "card_id",
+   "window_min": 15,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier card payments of the same card in the 15 minutes before."
+  },
+  {
+   "name": "f.cash_count_60m",
+   "agg": "count",
+   "types": [
+    "MFS_CASHOUT"
+   ],
+   "key": "customer.id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier MFS cash-outs of the same CUSTOMER in the 60 minutes before."
+  },
+  {
+   "name": "f.cash_max_45m",
+   "agg": "max",
+   "types": [
+    "MFS_CASHOUT"
+   ],
+   "key": "account_id",
+   "window_min": 45,
+   "include_current": false,
+   "value_field": "amount",
+   "filter": null,
+   "empty": null,
+   "definition": "Largest amount among earlier MFS cash-outs of the same account in the 45 minutes before. Missing if none."
+  },
+  {
+   "name": "f.cashouts_10m",
+   "agg": "count",
+   "types": [
+    "MFS_CASHOUT"
+   ],
+   "key": "account_id",
+   "window_min": 10,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier MFS cash-outs of the same account in the 10 minutes before."
+  },
+  {
+   "name": "f.cp_senders_30m",
+   "agg": "distinct",
+   "types": [
+    "TRANSFER"
+   ],
+   "key": "counterparty.account_id",
+   "window_min": 30,
+   "include_current": true,
+   "value_field": "account_id",
+   "filter": null,
+   "empty": 0,
+   "definition": "Different sender account_id values among transfers to the same payee account in the 30 minutes before (current counts if it qualifies)."
+  },
+  {
+   "name": "f.cust_amt_60m",
+   "agg": "sum",
+   "types": [
+    "TRANSFER",
+    "LOGIN"
+   ],
+   "key": "customer.id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": "amount",
+   "filter": null,
+   "empty": 0,
+   "definition": "Sum of amount over earlier transfers or logins of the same customer in the 60 minutes before; events without amount (logins) are skipped."
+  },
+  {
+   "name": "f.dev_big_60m",
+   "agg": "count",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT"
+   ],
+   "key": "device_id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "amount",
+    "op": "gte",
+    "value": 10000
+   },
+   "empty": 0,
+   "definition": "Earlier transfers or MFS cash-outs of the same device with amount at least 10000 in the 60 minutes before. NOTE: MFS_CASHOUT has no device_id in the schema (see DECISIONS A9)."
+  },
+  {
+   "name": "f.dev_fail_30m",
+   "agg": "count",
+   "types": [
+    "LOGIN"
+   ],
+   "key": "device_id",
+   "window_min": 30,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "success",
+    "op": "eq",
+    "value": false
+   },
+   "empty": 0,
+   "definition": "Earlier failed logins (success == false) of the same device in the 30 minutes before."
+  },
+  {
+   "name": "f.dev_people_60m",
+   "agg": "distinct",
+   "types": [
+    "LOGIN",
+    "TRANSFER"
+   ],
+   "key": "device_id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": "customer.id",
+   "filter": null,
+   "empty": 0,
+   "definition": "Different customer.id values among earlier logins or transfers of the same device in the 60 minutes before."
+  },
+  {
+   "name": "f.devices_60m",
+   "agg": "distinct",
+   "types": [
+    "LOGIN"
+   ],
+   "key": "customer.id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": "device_id",
+   "filter": null,
+   "empty": 0,
+   "definition": "Different device_id values among earlier logins of the same customer in the 60 minutes before."
+  },
+  {
+   "name": "f.failed_25m",
+   "agg": "count",
+   "types": [
+    "LOGIN"
+   ],
+   "key": "customer.id",
+   "window_min": 25,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "success",
+    "op": "eq",
+    "value": false
+   },
+   "empty": 0,
+   "definition": "Earlier failed logins of the same customer in the 25 minutes before."
+  },
+  {
+   "name": "f.failed_logins_20m",
+   "agg": "count",
+   "types": [
+    "LOGIN"
+   ],
+   "key": "customer.id",
+   "window_min": 20,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "success",
+    "op": "eq",
+    "value": false
+   },
+   "empty": 0,
+   "definition": "Earlier failed logins of the same customer in the 20 minutes before."
+  },
+  {
+   "name": "f.failed_logins_30m",
+   "agg": "count",
+   "types": [
+    "LOGIN"
+   ],
+   "key": "customer.id",
+   "window_min": 30,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "success",
+    "op": "eq",
+    "value": false
+   },
+   "empty": 0,
+   "definition": "Earlier failed logins of the same customer in the 30 minutes before."
+  },
+  {
+   "name": "f.failed_logins_45m",
+   "agg": "count",
+   "types": [
+    "LOGIN"
+   ],
+   "key": "customer.id",
+   "window_min": 45,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "success",
+    "op": "eq",
+    "value": false
+   },
+   "empty": 0,
+   "definition": "Earlier failed logins of the same customer in the 45 minutes before."
+  },
+  {
+   "name": "f.failed_logins_60m",
+   "agg": "count",
+   "types": [
+    "LOGIN"
+   ],
+   "key": "customer.id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "success",
+    "op": "eq",
+    "value": false
+   },
+   "empty": 0,
+   "definition": "Earlier failed logins of the same customer in the 60 minutes before."
+  },
+  {
+   "name": "f.last_memo",
+   "agg": "latest_value",
+   "types": [
+    "TRANSFER"
+   ],
+   "key": "account_id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": "memo",
+   "filter": null,
+   "empty": null,
+   "definition": "memo of the latest earlier transfer of the same account. Missing if none, or if THAT latest transfer has no memo."
+  },
+  {
+   "name": "f.last_out_memo",
+   "agg": "latest_value",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT"
+   ],
+   "key": "account_id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": "memo",
+   "filter": null,
+   "empty": null,
+   "definition": "memo of the latest earlier transfer or MFS cash-out of the same account. Missing if none, or if that event has no memo."
+  },
+  {
+   "name": "f.last_reset_method",
+   "agg": "latest_value",
+   "types": [
+    "PASSWORD_RESET"
+   ],
+   "key": "customer.id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": "method",
+   "filter": null,
+   "empty": null,
+   "definition": "method of the latest earlier password reset of the same customer. Missing if none."
+  },
+  {
+   "name": "f.mins_since_device_change",
+   "agg": "minutes_since",
+   "types": [
+    "DEVICE_CHANGE"
+   ],
+   "key": "customer.id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": null,
+   "definition": "Whole minutes (rounded down) since the latest earlier device change of the same customer. Missing if none."
+  },
+  {
+   "name": "f.mins_since_fail",
+   "agg": "minutes_since",
+   "types": [
+    "LOGIN"
+   ],
+   "key": "customer.id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "success",
+    "op": "eq",
+    "value": false
+   },
+   "empty": null,
+   "definition": "Whole minutes since the latest earlier FAILED login of the same customer. Missing if none."
+  },
+  {
+   "name": "f.mins_since_login",
+   "agg": "minutes_since",
+   "types": [
+    "LOGIN"
+   ],
+   "key": "customer.id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "success",
+    "op": "eq",
+    "value": true
+   },
+   "empty": null,
+   "definition": "Whole minutes since the latest earlier SUCCESSFUL login of the same customer. Missing if none."
+  },
+  {
+   "name": "f.mins_since_out",
+   "agg": "minutes_since",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": null,
+   "definition": "Whole minutes since the latest earlier outgoing payment (4 kinds) of the same account. Missing if none."
+  },
+  {
+   "name": "f.mins_since_reset",
+   "agg": "minutes_since",
+   "types": [
+    "PASSWORD_RESET"
+   ],
+   "key": "customer.id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": null,
+   "definition": "Whole minutes since the latest earlier password reset of the same customer. Missing if none."
+  },
+  {
+   "name": "f.mins_since_sim_swap",
+   "agg": "minutes_since",
+   "types": [
+    "SIM_SWAP"
+   ],
+   "key": "customer.id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": null,
+   "definition": "Whole minutes since the latest earlier SIM swap of the same customer. Missing if none."
+  },
+  {
+   "name": "f.new_device",
+   "agg": "latest_value",
+   "types": [
+    "DEVICE_CHANGE"
+   ],
+   "key": "customer.id",
+   "window_min": null,
+   "include_current": false,
+   "value_field": "new_device_id",
+   "filter": null,
+   "empty": null,
+   "definition": "new_device_id of the latest earlier device change of the same customer. Missing if none."
+  },
+  {
+   "name": "f.out_cnt_60m",
+   "agg": "count",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier outgoing payments (4 kinds) of the same account in the 60 minutes before."
+  },
+  {
+   "name": "f.out_count_10m",
+   "agg": "count",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 10,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier outgoing payments (4 kinds) of the same account in the 10 minutes before."
+  },
+  {
+   "name": "f.out_count_15m",
+   "agg": "count",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 15,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier outgoing payments (4 kinds) of the same account in the 15 minutes before."
+  },
+  {
+   "name": "f.out_count_20m",
+   "agg": "count",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 20,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier outgoing payments (4 kinds) of the same account in the 20 minutes before."
+  },
+  {
+   "name": "f.out_count_25m",
+   "agg": "count",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 25,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier outgoing payments (4 kinds) of the same account in the 25 minutes before."
+  },
+  {
+   "name": "f.out_count_30m",
+   "agg": "count",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 30,
+   "include_current": false,
+   "value_field": null,
+   "filter": null,
+   "empty": 0,
+   "definition": "Earlier outgoing payments (4 kinds) of the same account in the 30 minutes before."
+  },
+  {
+   "name": "f.out_new_sum_90m",
+   "agg": "sum",
+   "types": [
+    "TRANSFER"
+   ],
+   "key": "account_id",
+   "window_min": 90,
+   "include_current": false,
+   "value_field": "amount",
+   "filter": {
+    "field": "counterparty.first_seen",
+    "op": "is_missing"
+   },
+   "empty": 0,
+   "definition": "Sum of amount over earlier transfers of the same account to never-paid-before payees (first_seen missing or null) in the 90 minutes before."
+  },
+  {
+   "name": "f.out_sum_30m_inc",
+   "agg": "sum",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 30,
+   "include_current": true,
+   "value_field": "amount",
+   "filter": null,
+   "empty": 0,
+   "definition": "Sum of amount over outgoing payments (4 kinds) of the same account in the 30 minutes before, INCLUDING the current event if it qualifies."
+  },
+  {
+   "name": "f.out_sum_15m",
+   "agg": "sum",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 15,
+   "include_current": false,
+   "value_field": "amount",
+   "filter": null,
+   "empty": 0,
+   "definition": "Sum of amount over earlier outgoing payments (4 kinds) of the same account in the 15 minutes before (current excluded)."
+  },
+  {
+   "name": "f.out_sum_30m",
+   "agg": "sum",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 30,
+   "include_current": false,
+   "value_field": "amount",
+   "filter": null,
+   "empty": 0,
+   "definition": "Sum of amount over earlier outgoing payments (4 kinds) of the same account in the 30 minutes before (current excluded)."
+  },
+  {
+   "name": "f.out_sum_60m",
+   "agg": "sum",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": "amount",
+   "filter": null,
+   "empty": 0,
+   "definition": "Sum of amount over earlier outgoing payments (4 kinds) of the same account in the 60 minutes before (current excluded)."
+  },
+  {
+   "name": "f.out_sum_90m",
+   "agg": "sum",
+   "types": [
+    "TRANSFER",
+    "MFS_CASHOUT",
+    "CARD_TXN",
+    "BILL_PAY"
+   ],
+   "key": "account_id",
+   "window_min": 90,
+   "include_current": false,
+   "value_field": "amount",
+   "filter": null,
+   "empty": 0,
+   "definition": "Sum of amount over earlier outgoing payments (4 kinds) of the same account in the 90 minutes before (current excluded)."
+  },
+  {
+   "name": "f.payers_60m",
+   "agg": "distinct",
+   "types": [
+    "TRANSFER"
+   ],
+   "key": "counterparty.account_id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": "account_id",
+   "filter": null,
+   "empty": 0,
+   "definition": "Different sender account_id values among EARLIER transfers to the same payee account in the 60 minutes before (current excluded)."
+  },
+  {
+   "name": "f.senders_15m",
+   "agg": "distinct",
+   "types": [
+    "TRANSFER"
+   ],
+   "key": "counterparty.account_id",
+   "window_min": 15,
+   "include_current": true,
+   "value_field": "account_id",
+   "filter": null,
+   "empty": 0,
+   "definition": "Different sender account_id values among transfers to the same payee account in the 15 minutes before (current counts if it qualifies)."
+  },
+  {
+   "name": "f.senders_to_cp_60m",
+   "agg": "distinct",
+   "types": [
+    "TRANSFER"
+   ],
+   "key": "counterparty.account_id",
+   "window_min": 60,
+   "include_current": true,
+   "value_field": "account_id",
+   "filter": null,
+   "empty": 0,
+   "definition": "Different sender account_id values among transfers to the same payee account in the 60 minutes before (current counts if it qualifies)."
+  },
+  {
+   "name": "f.small_card_10m",
+   "agg": "count",
+   "types": [
+    "CARD_TXN"
+   ],
+   "key": "card_id",
+   "window_min": 10,
+   "include_current": false,
+   "value_field": null,
+   "filter": {
+    "field": "amount",
+    "op": "lte",
+    "value": 100
+   },
+   "empty": 0,
+   "definition": "Earlier card payments of the same card with amount at most 100 in the 10 minutes before."
+  },
+  {
+   "name": "f.tr_max_60m",
+   "agg": "max",
+   "types": [
+    "TRANSFER"
+   ],
+   "key": "account_id",
+   "window_min": 60,
+   "include_current": false,
+   "value_field": "amount",
+   "filter": null,
+   "empty": null,
+   "definition": "Largest amount among earlier transfers of the same account in the 60 minutes before. Missing if none."
+  }
+ ],
+ "outcome_words": {
+  "decision": {
+   "approve it": "APPROVE",
+   "hold it": "HOLD",
+   "decline it": "DECLINE"
+  },
+  "reason": {
+   "as an account takeover": "ACCOUNT_TAKEOVER",
+   "as mule activity": "MULE_ACTIVITY",
+   "as a social engineering scam": "SOCIAL_ENGINEERING_SCAM",
+   "as card testing": "CARD_TESTING",
+   "as a dormant reactivation": "DORMANT_REACTIVATION",
+   "with no fraud reason": "NONE"
+  },
+  "freeze": "freeze the account",
+  "stop_true": "don't check any further rules",
+  "stop_false": "keep checking the rest"
+ }
+}
