@@ -37,14 +37,17 @@ import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 DEFAULT_RPM = 4
 DEFAULT_TPM = 250_000
 DEFAULT_RPD = 500
 WINDOW_S = 60.0
-QUOTA_TZ = ZoneInfo("America/Los_Angeles")  # Google resets daily quota at midnight PT
+try:
+    QUOTA_TZ = ZoneInfo("America/Los_Angeles")  # Google resets daily quota at midnight PT
+except Exception:  # Windows without the tzdata package has no time-zone database
+    QUOTA_TZ = timezone(timedelta(hours=-8), "PST")  # close enough: only shifts the daily reset by <= 1 h
 
 
 def _int_env(name: str, default: int) -> int:
