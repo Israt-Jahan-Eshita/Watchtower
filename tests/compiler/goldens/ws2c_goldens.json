@@ -141,7 +141,7 @@
       "freeze": false
     },
     "expected_stop": false,
-    "note": "40-minute failed-login window is not in the table (20/25/30/45/60 only) -> unknown.*, never the nearest window (§1.5, WS2 plan near-twin table)"
+    "note": "40-minute failed-login window is not in the table (20/25/30/45/60 only) -> unknown.*, never the nearest window (§1.5)"
   },
   {
     "id": "c-006",

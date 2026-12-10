@@ -1,4 +1,4 @@
-"""WS2A: nothing in the core layer may ever raise, and correct rules must never be
+"""Nothing in the core layer may ever raise, and correct rules must never be
 rejected (a false alarm drops the rule and costs marks on every event it touches)."""
 
 from __future__ import annotations

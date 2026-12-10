@@ -1,11 +1,11 @@
-"""WS2B Swagger playground for the LLM layer (dev tool, never deployed).
+"""Swagger playground for the LLM layer (dev tool, never deployed).
 
 Start it from the repo root (venv active, .env filled in):
 
     uvicorn tests.compiler.ws2b_playground:app --port 8002
     open http://localhost:8002/docs
 
-Port 8002, so it never clashes with the API (8000) or WS2C's playground (8001).
+Port 8002, so it never clashes with the API (8000) or the compiler playground (8001).
 The real API keeps Swagger off on purpose; this app is separate.
 """
 
@@ -23,7 +23,7 @@ from tests.compiler import ws2b_live_eval as ev
 
 llm._load_dotenv(str(ev.ROOT / ".env"))
 
-app = FastAPI(title="WS2B LLM playground", description="Try the rule-compiler LLM layer by hand.")
+app = FastAPI(title="LLM playground", description="Try the rule-compiler LLM layer by hand.")
 
 NIGHT0_R2 = [
     {"id": "R-ATO-02", "text": "Decline it as an account takeover and freeze the account when three things come together: the customer's latest SIM swap was 60 minutes ago or less, it's a transfer to a payee this customer has never paid before, and either the amount is at least 50000 Taka or this account already made at least 1 outgoing payment (a transfer, MFS cash-out, card payment or bill payment) in the 10 minutes before this one. Once that matches, don't check any further rules."},

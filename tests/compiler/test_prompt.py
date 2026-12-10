@@ -1,4 +1,4 @@
-"""WS2B tests: the system prompt, few-shots, user message and the goldens file itself."""
+"""Tests: the system prompt, few-shots, user message and the goldens file itself."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ REASONS = {"ACCOUNT_TAKEOVER", "MULE_ACTIVITY", "SOCIAL_ENGINEERING_SCAM", "CARD
 # ---------------------------------------------------------------- helpers
 
 def check_condition(c: Any, depth: int = 1) -> list[str]:
-    """A small structural checker (WS2A owns the real validator)."""
+    """A small structural checker (compiler.validate is the real validator)."""
     errs: list[str] = []
     if depth > 5:
         return ["deeper than 5 levels"]
@@ -105,10 +105,10 @@ def test_prompt_lists_every_keyword_from_shared_file() -> None:
 
 def test_prompt_matches_ws2a_keyword_index_if_available() -> None:
     try:
-        from compiler.keywords import load_keywords  # WS2A
+        from compiler.keywords import load_keywords
         names = load_keywords().all_names()
     except Exception:
-        pytest.skip("WS2A compiler.keywords not merged yet")
+        pytest.skip("compiler.keywords not available")
     assert [n for n in names if n not in SYSTEM_PROMPT] == []
 
 
@@ -145,9 +145,9 @@ def test_few_shot_is_valid(ex: dict[str, Any]) -> None:
 
 def test_few_shot_passes_ws2a_validator_if_available() -> None:
     try:
-        from compiler.validate import validate_rule  # WS2A
+        from compiler.validate import validate_rule
     except Exception:
-        pytest.skip("WS2A compiler.validate not merged yet")
+        pytest.skip("compiler.validate not available")
     for ex in FEW_SHOTS:
         errs = validate_rule(ex["text"], ex["when"], ex["then"], ex["stop"])
         assert errs == [], (ex["text"][:60], errs)

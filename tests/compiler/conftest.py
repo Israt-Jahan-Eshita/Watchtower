@@ -1,4 +1,4 @@
-"""Shared fixtures for compiler tests (WS2C).
+"""Shared fixtures for compiler tests.
 
 - Every test starts with the cache in its start-of-process state and empty
   rate-limit counters, so tests never see each other's state.

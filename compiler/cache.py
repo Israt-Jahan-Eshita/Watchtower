@@ -1,4 +1,4 @@
-"""Layer 0: compiled-rule cache keyed by sha256(rule text) (split plan §4, WS2C).
+"""Layer 0: compiled-rule cache keyed by sha256(rule text) .
 
 A RULES_UPDATE usually repeats most rules, so only unseen texts reach the LLM
 (Prompt 1B, Layer 0). The cache is preloaded from compiler/precompiled.json

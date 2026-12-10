@@ -37,14 +37,25 @@ import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_RPM = 4
 DEFAULT_TPM = 250_000
 DEFAULT_RPD = 500
 WINDOW_S = 60.0
-QUOTA_TZ = ZoneInfo("America/Los_Angeles")  # Google resets daily quota at midnight PT
+
+
+def _quota_tz():
+    """Google resets the daily quota at midnight Pacific time. Fall back to a fixed
+    UTC-8 offset if the system has no tz database, so importing never fails."""
+    try:
+        return ZoneInfo("America/Los_Angeles")
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return timezone(timedelta(hours=-8))
+
+
+QUOTA_TZ = _quota_tz()
 
 
 def _int_env(name: str, default: int) -> int:

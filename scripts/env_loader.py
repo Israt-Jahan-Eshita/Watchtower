@@ -1,4 +1,4 @@
-"""Tiny .env reader for the compiler dev tools (split plan §2: no python-dotenv).
+"""Tiny .env reader for the compiler dev tools (no python-dotenv dependency).
 
 Reads KEY=VALUE lines from the repo's .env. Blank lines and # comments are
 skipped, surrounding quotes are removed, and variables already set in the

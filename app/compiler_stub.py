@@ -1,4 +1,4 @@
-"""Hard-coded Night 0 ruleset compiler stub following CONTRACT.md §1."""
+"""Hard-coded Night 0 ruleset compiler stub following the engine contract."""
 
 from __future__ import annotations
 

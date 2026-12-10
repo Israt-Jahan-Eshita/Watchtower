@@ -1,4 +1,4 @@
-"""Selects the active rule compiler via env var COMPILER=stub|real (CONTRACT.md §2)."""
+"""Selects the active rule compiler via env var COMPILER=stub|real (engine contract)."""
 
 from __future__ import annotations
 

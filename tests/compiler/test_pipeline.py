@@ -1,8 +1,8 @@
-"""compile_ruleset orchestration (split plan §6, WS2C checklist).
+"""compile_ruleset orchestration.
 
-Expected values come from CONTRACT.md §1 and Rule Language §1.7, not from the
+Expected values come from the engine contract and Rule Language §1.7, not from the
 code. The LLM is always the scripted fake from conftest.py (no network);
-Layer 1 / Layer 3 are WS2A's real outcome parser and validator.
+Layer 1 / Layer 3 are the real outcome parser and validator.
 """
 
 from __future__ import annotations
@@ -506,13 +506,13 @@ def test_eval_compare_treats_every_unknown_slug_alike():
 # ------------------------------------------ B-*.json nights, replayed offline
 
 NIGHTS_DIR = Path(__file__).resolve().parent.parent / "nights"
-WS2C_GOLDENS = Path(__file__).resolve().parent / "goldens" / "ws2c_goldens.json"
+GOLDENS_FILE = Path(__file__).resolve().parent / "goldens" / "ws2c_goldens.json"
 GRADED = ("decision", "reason_codes", "matched_rules", "actions", "balance_after")
 
 
 def _preload_ws2c_goldens() -> None:
-    """Put every WS2C golden's intended rule in the cache, as if compiled."""
-    for g in json.loads(WS2C_GOLDENS.read_text(encoding="utf-8")):
+    """Put every golden's intended rule in the cache, as if compiled."""
+    for g in json.loads(GOLDENS_FILE.read_text(encoding="utf-8")):
         then = {"freeze": False, **g["expected_then"]}
         cache.put(g["text"], {"when": g["expected_when"], "then": then, "stop": g["expected_stop"]})
 

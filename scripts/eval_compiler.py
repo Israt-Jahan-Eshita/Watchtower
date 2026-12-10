@@ -1,6 +1,6 @@
 """Run every compiler golden against each Gemini model and report accuracy.
 
-Split plan §5/§6 (WS2C): loads every tests/compiler/goldens/*.json and runs
+Loads every tests/compiler/goldens/*.json and runs
 them through the full pipeline (compile_ruleset: outcome parser, LLM,
 validator), one model at a time, so GEMINI_MODEL is chosen with data.
 Gemini is the only provider, so "per provider" is reported per model.
@@ -33,7 +33,7 @@ if __package__ in (None, ""):
 from scripts.env_loader import REPO_ROOT, load_env
 
 GOLDENS_DIR = REPO_ROOT / "tests" / "compiler" / "goldens"
-DEFAULT_BUDGET_S = 5.0  # CONTRACT.md §1: what the engine passes
+DEFAULT_BUDGET_S = 5.0  # the engine contract: what the engine passes
 DEFAULT_BATCH = 8
 
 
@@ -66,7 +66,7 @@ def canonical_condition(cond: Any) -> Any:
     """Make conditions that mean the same thing compare equal.
 
     - all/any children are sorted: their order does not change the result.
-    - every unknown.<slug> fact becomes "unknown.*": CONTRACT.md §1 says the
+    - every unknown.<slug> fact becomes "unknown.*": the engine contract says the
       engine treats every unknown.* fact as missing and it is not graded, so
       the slug the LLM picks does not matter.
     in / not_in / contains_any lists keep their order (spec: "every element, in order").

@@ -1,7 +1,7 @@
 """Legal fact names and their types, loaded from shared/keywords.json (never retyped).
 
 Rule Language §1.5 (facts) and §2 (keyword table). Used by the validator (Layer 3)
-and by the LLM prompt builder (WS2B).
+and by the LLM prompt builder.
 """
 
 from __future__ import annotations

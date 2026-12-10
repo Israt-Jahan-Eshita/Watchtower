@@ -1,4 +1,4 @@
-"""WS2A: keyword index + Layer 3 validator (Rule Language §1.1-§1.7, §2)."""
+"""keyword index + Layer 3 validator (Rule Language §1.1-§1.7, §2)."""
 
 from __future__ import annotations
 

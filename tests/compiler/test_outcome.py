@@ -1,4 +1,4 @@
-"""WS2A: Layer 1 outcome parser (Rule Language §1.7, outcome words table)."""
+"""Layer 1 outcome parser (Rule Language §1.7, outcome words table)."""
 
 from __future__ import annotations
 

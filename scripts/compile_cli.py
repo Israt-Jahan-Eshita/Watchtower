@@ -24,7 +24,7 @@ if __package__ in (None, ""):
 
 from scripts.env_loader import load_env
 
-DEFAULT_BUDGET_S = 5.0  # CONTRACT.md §1: what the engine passes
+DEFAULT_BUDGET_S = 5.0  # the engine contract: what the engine passes
 
 
 def ruleset_from_texts(texts: list[str]) -> dict[str, Any]:

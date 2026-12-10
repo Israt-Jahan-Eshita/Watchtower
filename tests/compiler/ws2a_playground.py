@@ -1,4 +1,4 @@
-"""WS2A Swagger playground: try the outcome parser and the validator by hand.
+"""Swagger playground: try the outcome parser and the validator by hand.
 
 Run from the repo root (.venv active):
     uvicorn tests.compiler.ws2a_playground:app --port 8001 --reload
@@ -38,7 +38,7 @@ R1_WHEN = {"all": [
 R1_THEN = {"decision": "DECLINE", "reason": "ACCOUNT_TAKEOVER", "freeze": True}
 
 app = FastAPI(
-    title="WS2A compiler core playground",
+    title="Compiler core playground",
     description="Layer 1 (outcome parser) and Layer 3 (validator). An empty `errors` list means the rule passed.",
 )
 
@@ -161,7 +161,7 @@ def validate_rule_endpoint(
 
 @app.get("/goldens/run", tags=["goldens"])
 def run_goldens() -> dict[str, Any]:
-    """Run every WS2A golden through the validator and the outcome parser."""
+    """Run every core golden through the validator and the outcome parser."""
     results = []
     for g in json.loads(GOLDENS.read_text(encoding="utf-8")):
         errors = validate_rule(g["text"], g["expected_when"], g["expected_then"], g["expected_stop"])
@@ -174,7 +174,7 @@ def run_goldens() -> dict[str, Any]:
 
 
 # =============================================================================
-# WS1 engine checks (read-only use of app/; nothing in app/ is changed)
+# Engine checks (read-only use of app/; nothing in app/ is changed)
 # =============================================================================
 import asyncio
 import copy
@@ -256,7 +256,7 @@ _NIGHT_EXAMPLES = {
 }
 
 
-@app.post("/engine/check-condition", tags=["WS1 engine"])
+@app.post("/engine/check-condition", tags=["engine"])
 def engine_check_condition(
     body: dict[str, Any] = Body(
         ...,
@@ -287,7 +287,7 @@ def engine_check_condition(
         return {"error": f"{type(exc).__name__}: {exc}"}
 
 
-@app.post("/engine/night", tags=["WS1 engine"])
+@app.post("/engine/night", tags=["engine"])
 async def engine_night(body: dict[str, Any] = Body(..., openapi_examples=_NIGHT_EXAMPLES)) -> dict[str, Any]:
     """Body `{"rules": [compiled rules], "events": [events]}`. Runs a whole night through the REAL
     `POST /decide` of a fresh app: SESSION_START (account A-1, balance 1,000,000) is added for you,

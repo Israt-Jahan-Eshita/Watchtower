@@ -1,4 +1,4 @@
-"""WS2B live evaluation: real LLM calls against the goldens and Night 0.
+"""Live evaluation: real LLM calls against the goldens and Night 0.
 
 Run from the repo root with the venv active and .env filled in:
 
@@ -14,7 +14,7 @@ is written to .pytest_cache/ws2b_last_report.json (git-ignored; it has no keys).
 
 This file also holds the helpers the unit tests and the Swagger playground use:
 canonical() for comparing conditions, adapter_compile_ruleset() (a TEST-ONLY stand-in
-for WS2C's compile_ruleset so the engine can run on real LLM output before WS2C merges),
+for compile_ruleset so the engine can run on raw LLM output),
 and replay_night().
 """
 
@@ -143,8 +143,8 @@ async def eval_goldens(goldens: list[dict[str, Any]], provider: str | None, batc
 
 
 # ---------------------------------------------------------------------------
-# TEST-ONLY adapter: lets the engine run on real LLM output before WS2C merges.
-# WS2C's real compile_ruleset adds the cache, the regex outcome parser and the validator.
+# TEST-ONLY adapter: lets the engine run on raw LLM output.
+# The real compile_ruleset adds the cache, the regex outcome parser and the validator.
 # ---------------------------------------------------------------------------
 
 async def adapter_compile_ruleset(ruleset: dict[str, Any], budget_s: float = 5.0) -> dict[str, Any]:

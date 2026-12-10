@@ -1,19 +1,18 @@
-"""compile_ruleset: the CONTRACT.md §1 entry point (WS2C orchestrator).
+"""compile_ruleset: the rule compiler entry point used by the engine.
 
-Layers (split plan §4, WS2_COMPILER_PLAN.md):
+Layers:
   0  cache hit by sha256(text), preloaded from precompiled.json
-  1  parse_outcome(text) overrides the LLM's then/stop          (WS2A)
-  2  ONE llm_compile call for every cache miss                  (WS2B)
-  3  validate_rule on every answer                              (WS2A)
+  1  parse_outcome(text) overrides the LLM's then/stop
+  2  ONE llm_compile call for every cache miss
+  3  validate_rule on every answer
      failed rules + more than RETRY_MIN_S left -> one retry through
      llm_compile with the validator errors as feedback
   4  a rule that still fails is omitted, named in warnings, ok=False
 
 Gemini is the only provider, so the retry goes through llm_compile again
-(3.8 Flash, then 3.5 Flash Lite) instead of "the other provider" (team
-decision, WS2C progress file). Until WS2A merges, Layer 1 finds nothing and
-Layer 3 accepts everything (split plan §10); the contract shape check below
-always runs so a malformed answer never reaches the engine.
+(3.8 Flash, then 3.5 Flash Lite) instead of "the other provider". The
+contract shape check below always runs so a malformed answer never reaches
+the engine.
 """
 
 from __future__ import annotations
@@ -47,16 +46,16 @@ OPS = frozenset({
 })
 MAX_DEPTH = 5
 
-# CONTRACT.md §1: placeholder for enabled=false rules (never compiled).
+# Engine contract: placeholder for enabled=false rules (never compiled).
 _DISABLED_WHEN: dict[str, Any] = {"all": []}
 _DISABLED_THEN: dict[str, Any] = {"decision": "APPROVE", "reason": "NONE", "freeze": False}
 
 
-# ---------------------------------------------------------------- WS2A hooks
+# ---------------------------------------------------------------- outcome parser and validator
 
 
 def _parse_outcome(text: str) -> dict[str, Any] | None:
-    """Layer 1 (WS2A compiler.outcome). None until that module exists."""
+    """Layer 1 (compiler.outcome). None if that module is unavailable."""
     try:
         from compiler.outcome import parse_outcome
     except ImportError:
@@ -65,7 +64,7 @@ def _parse_outcome(text: str) -> dict[str, Any] | None:
 
 
 def _validate_rule(text: str, when: dict, then: dict, stop: bool) -> list[str]:
-    """Layer 3 (WS2A compiler.validate). [] (valid) until that module exists."""
+    """Layer 3 (compiler.validate). [] (valid) if that module is unavailable."""
     try:
         from compiler.validate import validate_rule
     except ImportError:
@@ -77,7 +76,7 @@ def _validate_rule(text: str, when: dict, then: dict, stop: bool) -> list[str]:
 
 
 def _condition_errors(cond: Any, depth: int = 1) -> list[str]:
-    """CONTRACT.md §1 CONDITION grammar, depth <= MAX_DEPTH."""
+    """the engine contract CONDITION grammar, depth <= MAX_DEPTH."""
     if depth > MAX_DEPTH:
         return [f"condition nested deeper than {MAX_DEPTH}"]
     if not isinstance(cond, dict):
@@ -217,7 +216,7 @@ async def _compile(ruleset: dict[str, Any], budget_s: float) -> dict[str, Any]:
             failed[idx] = ["rule is not an object"]
             continue
         if not bool(rule.get("enabled", True)):
-            out[idx] = _disabled_rule(rule)  # CONTRACT.md §1: never compiled
+            out[idx] = _disabled_rule(rule)  # the engine contract: never compiled
             continue
         if not isinstance(rule.get("text"), str) or "id" not in rule or "priority" not in rule:
             failed[idx] = ["rule has no id, priority or text"]
@@ -267,14 +266,14 @@ async def _compile(ruleset: dict[str, Any], budget_s: float) -> dict[str, Any]:
         "compiled": {
             "version": ruleset.get("version", ""),
             "default": _default(ruleset),
-            "rules": [out[idx] for idx in sorted(out)],  # CONTRACT.md §1: input order
+            "rules": [out[idx] for idx in sorted(out)],  # the engine contract: input order
         },
         "warnings": warnings,
     }
 
 
 async def compile_ruleset(ruleset: dict, budget_s: float = 6.0) -> dict:
-    """CONTRACT.md §1: never raises, returns within budget_s."""
+    """the engine contract: never raises, returns within budget_s."""
     try:
         if not isinstance(ruleset, dict):
             raise TypeError("ruleset is not an object")

@@ -1,4 +1,4 @@
-"""Compiler playground: Swagger for every compiler part (split plan §7, WS2C).
+"""Compiler playground: Swagger for every compiler part .
 
     uvicorn scripts.compiler_playground:app --port 8001 --reload
     open http://localhost:8001/docs
@@ -87,7 +87,7 @@ _NIGHT0_RULESET = {
 }
 
 
-@app.post("/outcome", summary="Layer 1: parse_outcome (WS2A)")
+@app.post("/outcome", summary="Layer 1: parse_outcome")
 def outcome(body: TextIn) -> Any:
     try:
         from compiler.outcome import parse_outcome
@@ -96,7 +96,7 @@ def outcome(body: TextIn) -> Any:
     return {"outcome": parse_outcome(body.text)}
 
 
-@app.post("/validate", summary="Layer 3: validate_rule (WS2A)")
+@app.post("/validate", summary="Layer 3: validate_rule")
 def validate(body: RuleIn) -> Any:
     try:
         from compiler.validate import validate_rule
@@ -106,7 +106,7 @@ def validate(body: RuleIn) -> Any:
     return {"valid": not errors, "errors": errors}
 
 
-@app.get("/keywords", summary="Every legal fact name (WS2A)")
+@app.get("/keywords", summary="Every legal fact name")
 def keywords() -> Any:
     try:
         from compiler.keywords import load_keywords
@@ -116,7 +116,7 @@ def keywords() -> Any:
     return {"count": len(names), "names": names}
 
 
-@app.get("/prompt", summary="The LLM system prompt and its size (WS2B)")
+@app.get("/prompt", summary="The LLM system prompt and its size")
 def prompt() -> Any:
     try:
         from compiler.prompt import SYSTEM_PROMPT
@@ -125,7 +125,7 @@ def prompt() -> Any:
     return {"chars": len(SYSTEM_PROMPT), "approx_tokens": len(SYSTEM_PROMPT) // 4, "prompt": SYSTEM_PROMPT}
 
 
-@app.post("/llm", summary="Layer 2: one llm_compile call (WS2B), no cache, no checks")
+@app.post("/llm", summary="Layer 2: one llm_compile call, no cache, no checks")
 async def llm(body: LLMIn) -> Any:
     try:
         from compiler.llm import llm_compile
@@ -135,7 +135,7 @@ async def llm(body: LLMIn) -> Any:
     return await llm_compile(items, body.budget_s, provider=body.provider)
 
 
-@app.post("/compile", summary="Full pipeline: compile_ruleset (WS2C), with timing")
+@app.post("/compile", summary="Full pipeline: compile_ruleset, with timing")
 async def compile_(
     ruleset: dict[str, Any] = Body(default=_NIGHT0_RULESET),
     budget_s: float = 5.0,
