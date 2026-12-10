@@ -1,0 +1,273 @@
+{
+ "night": "T-B-002",
+ "path": "main",
+ "theme": "current-event counting: f.out_sum_30m_inc vs f.out_sum_30m; declined and held amounts still count",
+ "waves": [],
+ "deliveries": [
+  {
+   "event": {
+    "session_id": "T-B-002",
+    "seq": 1,
+    "received_at": "2026-12-10T22:00:00+06:00",
+    "type": "SESSION_START",
+    "ts": "2026-12-10T22:00:00+06:00",
+    "config": {
+     "night_start": "2026-12-10T22:00:00+06:00",
+     "night_end": "2026-12-11T04:00:00+06:00",
+     "hold_capacity_per_hour": 5,
+     "gap_timeout_ms": 1500,
+     "accounts": [
+      {
+       "account_id": "A-202",
+       "customer_id": "C-202",
+       "balance": 200000
+      }
+     ],
+     "rules": {
+      "version": "R-1",
+      "default": {
+       "decision": "APPROVE",
+       "reason": "NONE"
+      },
+      "rules": [
+       {
+        "id": "R-SUM-INC",
+        "priority": 10,
+        "enabled": true,
+        "text": "If the outgoing payments (transfers, MFS cash-outs, card payments or bill payments) of this account in the 30 minutes before this one, including this one, add up to 30000 Taka or more, hold it for the analysts as mule activity, and keep checking the rest."
+       },
+       {
+        "id": "R-SUM-EXC",
+        "priority": 20,
+        "enabled": true,
+        "text": "If the outgoing payments (transfers, MFS cash-outs, card payments or bill payments) of this account in the 30 minutes before this one add up to 30000 Taka or more, decline it as mule activity, and keep checking the rest."
+       }
+      ]
+     }
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "session start; ruleset R-1 compiled",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-002",
+    "seq": 2,
+    "received_at": "2026-12-10T22:05:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:05:00+06:00",
+    "customer": {
+     "id": "C-202",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-202",
+    "amount": 20000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 180000,
+    "facts": {
+     "f.out_sum_30m_inc": 20000,
+     "f.out_sum_30m": 0
+    }
+   },
+   "note": "inc = 20000 (this one) < 30000; exc = 0",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-002",
+    "seq": 3,
+    "received_at": "2026-12-10T22:10:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:10:00+06:00",
+    "customer": {
+     "id": "C-202",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-202",
+    "amount": 10000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "MULE_ACTIVITY"
+    ],
+    "matched_rules": [
+     "R-SUM-INC"
+    ],
+    "actions": [],
+    "balance_after": 170000,
+    "facts": {
+     "f.out_sum_30m_inc": 30000,
+     "f.out_sum_30m": 20000
+    }
+   },
+   "note": "inc = 20000 + 10000 = 30000 >= 30000 (R-SUM-INC); exc = 20000 < 30000; HOLD reserves 10000",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-002",
+    "seq": 4,
+    "received_at": "2026-12-10T22:20:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:20:00+06:00",
+    "customer": {
+     "id": "C-202",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-202",
+    "amount": 5000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "MULE_ACTIVITY"
+    ],
+    "matched_rules": [
+     "R-SUM-INC",
+     "R-SUM-EXC"
+    ],
+    "actions": [],
+    "balance_after": 170000,
+    "facts": {
+     "f.out_sum_30m_inc": 35000,
+     "f.out_sum_30m": 30000
+    }
+   },
+   "note": "exc = 20000 + 10000 (held, still history) = 30000 -> R-SUM-EXC; inc = 35000 -> R-SUM-INC; A1 most severe DECLINE, A2 reasons deduped; no freeze",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-002",
+    "seq": 5,
+    "received_at": "2026-12-10T22:36:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:36:00+06:00",
+    "customer": {
+     "id": "C-202",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-202",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 169000,
+    "facts": {
+     "f.out_sum_30m_inc": 16000,
+     "f.out_sum_30m": 15000
+    }
+   },
+   "note": "window [22:06, 22:36]: 22:05 is out; 10000 (held) + 5000 (declined, still history) = 15000; inc = 16000",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-002",
+    "seq": 6,
+    "received_at": "2026-12-10T22:50:00+06:00",
+    "type": "SESSION_END",
+    "ts": "2026-12-10T22:50:00+06:00"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "end of night",
+   "confidence": "explicit"
+  }
+ ]
+}

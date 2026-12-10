@@ -501,3 +501,53 @@ def test_eval_compare_treats_every_unknown_slug_alike():
     assert compare(golden, {"when": other_slug, "then": then, "stop": False}) == []
     real_fact = {"not": {"fact": "f.out_cnt_60m", "op": "gte", "value": 80}}
     assert compare(golden, {"when": real_fact, "then": then, "stop": False})
+
+
+# ------------------------------------------ B-*.json nights, replayed offline
+
+NIGHTS_DIR = Path(__file__).resolve().parent.parent / "nights"
+WS2C_GOLDENS = Path(__file__).resolve().parent / "goldens" / "ws2c_goldens.json"
+GRADED = ("decision", "reason_codes", "matched_rules", "actions", "balance_after")
+
+
+def _preload_ws2c_goldens() -> None:
+    """Put every WS2C golden's intended rule in the cache, as if compiled."""
+    for g in json.loads(WS2C_GOLDENS.read_text(encoding="utf-8")):
+        then = {"freeze": False, **g["expected_then"]}
+        cache.put(g["text"], {"when": g["expected_when"], "then": then, "stop": g["expected_stop"]})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("night_file", sorted(NIGHTS_DIR.glob("B-*.json")), ids=lambda p: p.stem)
+async def test_b_night_replays_through_engine(night_file, fake_llm, monkeypatch):
+    """Expected bodies are spec-derived (see each note); rule JSON comes from ws2c_goldens."""
+    import httpx
+
+    from app.main import create_app
+    from app.rules_loader import get_compiler
+
+    monkeypatch.setenv("COMPILER", "real")
+    assert get_compiler() is compiler.compile_ruleset
+    _preload_ws2c_goldens()
+
+    night = json.loads(night_file.read_text(encoding="utf-8"))
+    transport = httpx.ASGITransport(app=create_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        for d in night["deliveries"]:
+            assert d["wave"] == "seq", "B nights are sequential"
+            seq = d["event"]["seq"]
+            resp = await client.post("/decide", json=d["event"])
+            got = resp.json()
+            assert resp.status_code == d["status"], f"seq {seq}: {got}"
+            for field in GRADED:
+                if field in d["body"]:
+                    assert got.get(field) == d["body"][field], (
+                        f"{night['night']} seq {seq} {field}: got {got.get(field)!r}, "
+                        f"expected {d['body'][field]!r} ({d['note']})"
+                    )
+            for fact, value in d["body"].get("facts", {}).items():
+                got_value = got.get("facts", {}).get(fact, "<absent>")
+                assert _canon(got_value) == _canon(value), (
+                    f"{night['night']} seq {seq} fact {fact}: got {got_value!r}, expected {value!r} ({d['note']})"
+                )
+    assert fake_llm.call_count == 0, "every rule text must come from the cache"

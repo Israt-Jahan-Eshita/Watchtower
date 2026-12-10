@@ -1,0 +1,290 @@
+{
+ "night": "T-B-001",
+ "path": "main",
+ "theme": "window edges: f.out_count_10m counts all four outgoing kinds, both window ends inclusive, held events count",
+ "waves": [],
+ "deliveries": [
+  {
+   "event": {
+    "session_id": "T-B-001",
+    "seq": 1,
+    "received_at": "2026-12-10T22:00:00+06:00",
+    "type": "SESSION_START",
+    "ts": "2026-12-10T22:00:00+06:00",
+    "config": {
+     "night_start": "2026-12-10T22:00:00+06:00",
+     "night_end": "2026-12-11T04:00:00+06:00",
+     "hold_capacity_per_hour": 5,
+     "gap_timeout_ms": 1500,
+     "accounts": [
+      {
+       "account_id": "A-201",
+       "customer_id": "C-201",
+       "balance": 100000
+      }
+     ],
+     "rules": {
+      "version": "R-1",
+      "default": {
+       "decision": "APPROVE",
+       "reason": "NONE"
+      },
+      "rules": [
+       {
+        "id": "R-VEL-10",
+        "priority": 10,
+        "enabled": true,
+        "text": "If the account made 2 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, hold it for the analysts as mule activity, and keep checking the rest."
+       }
+      ]
+     }
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "session start; ruleset R-1 compiled",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-001",
+    "seq": 2,
+    "received_at": "2026-12-10T22:10:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:10:00+06:00",
+    "customer": {
+     "id": "C-201",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-201",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 99000,
+    "facts": {
+     "f.out_count_10m": 0
+    }
+   },
+   "note": "no earlier outgoing payment -> 0; default APPROVE; 100000-1000",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-001",
+    "seq": 3,
+    "received_at": "2026-12-10T22:15:00+06:00",
+    "type": "BILL_PAY",
+    "ts": "2026-12-10T22:15:00+06:00",
+    "customer": {
+     "id": "C-201",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-201",
+    "amount": 1000,
+    "biller_category": "ELECTRICITY"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 98000,
+    "facts": {
+     "f.out_count_10m": 1
+    }
+   },
+   "note": "window [22:05:00, 22:15:00] holds the 22:10 transfer -> 1 < 2",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-001",
+    "seq": 4,
+    "received_at": "2026-12-10T22:20:00+06:00",
+    "type": "CARD_TXN",
+    "ts": "2026-12-10T22:20:00+06:00",
+    "customer": {
+     "id": "C-201",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-201",
+    "amount": 1000,
+    "card_id": "K-1",
+    "merchant": {
+     "id": "M-1",
+     "category": "GROCERY",
+     "country": "BD"
+    },
+    "entry_mode": "POS"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "MULE_ACTIVITY"
+    ],
+    "matched_rules": [
+     "R-VEL-10"
+    ],
+    "actions": [],
+    "balance_after": 97000,
+    "facts": {
+     "f.out_count_10m": 2
+    }
+   },
+   "note": "window [22:10:00, 22:20:00]: 22:10:00 is exactly on the edge (inclusive) + 22:15 bill -> 2 >= 2; HOLD reserves 1000",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-001",
+    "seq": 5,
+    "received_at": "2026-12-10T22:25:01+06:00",
+    "type": "MFS_CASHOUT",
+    "ts": "2026-12-10T22:25:01+06:00",
+    "customer": {
+     "id": "C-201",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-201",
+    "amount": 1000,
+    "agent_id": "AG-1",
+    "geo": "Dhaka"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 96000,
+    "facts": {
+     "f.out_count_10m": 1
+    }
+   },
+   "note": "window [22:15:01, 22:25:01]: 22:15:00 bill is 1 s outside; 22:20 card (held) counts -> 1",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-001",
+    "seq": 6,
+    "received_at": "2026-12-10T22:30:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:30:00+06:00",
+    "customer": {
+     "id": "C-201",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-201",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "MULE_ACTIVITY"
+    ],
+    "matched_rules": [
+     "R-VEL-10"
+    ],
+    "actions": [],
+    "balance_after": 95000,
+    "facts": {
+     "f.out_count_10m": 2
+    }
+   },
+   "note": "window [22:20:00, 22:30:00]: held card at 22:20:00 (edge) + cash-out 22:25:01 -> 2; 2nd hold this hour (cap 5)",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-001",
+    "seq": 7,
+    "received_at": "2026-12-10T22:40:00+06:00",
+    "type": "SESSION_END",
+    "ts": "2026-12-10T22:40:00+06:00"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "end of night",
+   "confidence": "explicit"
+  }
+ ]
+}
