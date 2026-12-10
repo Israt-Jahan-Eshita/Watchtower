@@ -61,6 +61,10 @@ RETRY_JITTER_S = (0.05, 0.25)
 # With another (model, key) still untried, a call may queue in compiler.ratelimit for at most
 # this share of the time left, so the next pair still gets a real chance.
 LIMITER_WAIT_SHARE = 0.6
+# While another model is still untried, one call may use at most this share of the time
+# left, so a slow (thinking) primary cannot eat the whole budget: the fallback model
+# still gets a real chance to answer before the engine's deadline.
+CALL_SHARE_WITH_FALLBACK = 0.6
 MAX_TRIES_PER_PROVIDER = 6  # quick retries while budget remains (Gemini 503s come back in under 1 s)
 
 # Tests inject httpx.MockTransport here. Production leaves it None.
@@ -405,6 +409,17 @@ def _usage_tokens(data: Any) -> int | None:
     return tokens if type(tokens) is int else None
 
 
+def _other_model_left(cfg: ProviderConfig, model_idx: int, unusable: set[tuple[int, int]],
+                      timed_out: set[int]) -> int | None:
+    """The next model index (after model_idx) that has not timed out and still has a usable key."""
+    n_models, n_keys = len(cfg.models), len(cfg.keys)
+    for step in range(1, n_models):
+        m = (model_idx + step) % n_models
+        if m not in timed_out and any((m, k) not in unusable for k in range(n_keys)):
+            return m
+    return None
+
+
 async def _run_provider(cfg: ProviderConfig, items: list[RuleItem], feedback: dict | None,
                         deadline: float, errors: list[str]) -> dict[str, dict] | None:
     """Try one provider (with quick retries). Returns parsed rules or None.
@@ -419,6 +434,7 @@ async def _run_provider(cfg: ProviderConfig, items: list[RuleItem], feedback: di
     model_idx, use_thinking, best = 0, True, None
     limited = cfg.name == "gemini"
     unusable: set[tuple[int, int]] = set()  # (model_idx, key_idx) refused or 429 in this call
+    timed_out: set[int] = set()             # model indexes that timed out in this call
     http_calls = 0
     while http_calls < MAX_TRIES_PER_PROVIDER:
         remaining = deadline - time.monotonic() - SAFETY_MARGIN_S
@@ -462,7 +478,10 @@ async def _run_provider(cfg: ProviderConfig, items: list[RuleItem], feedback: di
                 if remaining < MIN_CALL_S:
                     errors.append(f"{cfg.name}: waited too long for a free slot")
                     break
-                data = await asyncio.wait_for(_post(cfg, url, headers, body, remaining), timeout=remaining)
+                call_s = remaining
+                if _other_model_left(cfg, model_idx, unusable, timed_out):
+                    call_s = max(MIN_CALL_S, min(remaining, remaining * CALL_SHARE_WITH_FALLBACK))
+                data = await asyncio.wait_for(_post(cfg, url, headers, body, call_s), timeout=call_s)
             finally:
                 sem.release()
             if lease is not None:
@@ -484,7 +503,13 @@ async def _run_provider(cfg: ProviderConfig, items: list[RuleItem], feedback: di
         except (asyncio.TimeoutError, httpx.TimeoutException):
             errors.append(f"{cfg.name}: timeout after {time.monotonic() - t0:.2f}s")
             logger.warning("llm %s/%s timeout", cfg.name, model)
-            break  # the budget is gone; retrying would only overrun it
+            timed_out.add(model_idx)
+            unusable.update((model_idx, k) for k in range(len(cfg.keys)))
+            nxt = _other_model_left(cfg, model_idx, unusable, timed_out)
+            if nxt is None:
+                break  # no other model to try; retrying would only overrun the budget
+            model_idx = nxt  # a slow model: give the fallback model the time that is left
+            continue
         except _CallFailed as exc:
             errors.append(f"{cfg.name}: {exc.kind} {exc.status or ''} {exc.detail}".strip())
             logger.warning("llm %s/%s failed: %s %s", cfg.name, model, exc.kind, exc.status)

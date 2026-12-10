@@ -514,3 +514,34 @@ def test_empty_model_lines_use_team_defaults(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("GEMINI_MODEL", "")
     monkeypatch.delenv("GEMINI_FALLBACK_MODEL", raising=False)
     assert llm.describe_config()["providers"]["gemini"]["models"] == ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
+
+
+def test_slow_primary_model_leaves_time_for_the_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A primary that thinks past the budget must not use all of it: the fallback still answers."""
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "gemini-lite-test")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    async def h(req: httpx.Request, r: Recorder) -> httpx.Response:
+        if "gemini-lite-test" not in str(req.url):
+            await asyncio.sleep(30)  # the primary never answers in time
+        return httpx.Response(200, json=gemini_body(json.dumps(R2_ANSWER)))
+    install(h)
+    t0 = time.monotonic()
+    res = run(llm.llm_compile(R2, 5.0))
+    assert time.monotonic() - t0 <= 5.05
+    assert len(res["rules"]) == 2
+    assert any("timeout" in e for e in res["errors"])
+
+
+def test_only_model_times_out_within_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "gemini-test")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    async def h(req: httpx.Request, r: Recorder) -> httpx.Response:
+        await asyncio.sleep(30)
+        return httpx.Response(200, json={})
+    install(h)
+    t0 = time.monotonic()
+    res = run(llm.llm_compile(R2, 2.0))
+    assert time.monotonic() - t0 <= 2.05
+    assert res["rules"] == {}

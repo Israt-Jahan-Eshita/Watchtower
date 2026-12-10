@@ -19,6 +19,8 @@ services:
         value: gemini-3.8-flash
       - key: GEMINI_FALLBACK_MODEL
         value: gemini-3.5-flash-lite
+      - key: GEMINI_THINKING
+        value: minimal
       - key: GEMINI_BASE_URL
         value: https://generativelanguage.googleapis.com/v1beta
       - key: GEMINI_API_KEY
