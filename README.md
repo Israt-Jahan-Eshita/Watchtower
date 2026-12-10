@@ -287,12 +287,3 @@ To set it up by hand instead, create a **Web Service** with the settings above a
 
 - **In-memory state.** A restart during a night loses that night's sessions.
 - **Model quota and latency.** New rule texts depend on the Gemini quota. The cache, the outcome parser, the validator and the model and key failover lower that risk but cannot remove it. A rule that cannot be compiled in time is left out, and the service still answers `200 ACK`.
-
----
-
-## 10. Team
-
-- `<Team Member 1>`
-- `<Team Member 2>`
-- `<Team Member 3>`
-- `<Team Member 4>`
