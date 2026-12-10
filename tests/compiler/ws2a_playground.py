@@ -171,3 +171,170 @@ def run_goldens() -> dict[str, Any]:
             errors.append(f"outcome parser gave {out}, expected {expected}")
         results.append({"id": g["id"], "ok": not errors, "errors": errors})
     return {"passed": sum(r["ok"] for r in results), "total": len(results), "results": results}
+
+
+# =============================================================================
+# WS1 engine checks (read-only use of app/; nothing in app/ is changed)
+# =============================================================================
+import asyncio
+import copy
+
+import httpx
+
+import app.rules_loader as _rules_loader
+from app.engine import evaluate_condition
+from app.main import create_app
+
+_CUST = {"id": "C-1", "segment": "SALARIED", "age_band": "26-35", "avg_monthly_out": 30000,
+         "home_geo": "Rajshahi", "account_age_days": 1000, "last_active_days": 1}
+_night_lock = asyncio.Lock()
+
+
+def _transfer(memo: Any = "", geo: str = "Rajshahi", amount: int = 100) -> dict[str, Any]:
+    e = {"type": "TRANSFER", "customer": _CUST, "account_id": "A-1", "rail": "NPSB", "device_id": "D-1",
+         "geo": geo, "counterparty": {"account_id": "X-1", "bank": "Eastern Bank", "name": "N", "first_seen": None},
+         "amount": amount}
+    if memo is None:
+        e["_null"] = ["memo"]  # Swagger examples drop JSON nulls, so mark it instead
+    elif memo is not ...:
+        e["memo"] = memo
+    return e
+
+
+def _cashout(memo: str) -> dict[str, Any]:
+    return {"type": "MFS_CASHOUT", "customer": _CUST, "account_id": "A-1", "agent_id": "AG-1",
+            "geo": "Rajshahi", "amount": 100, "memo": memo}
+
+
+def _rule(rid: str, when: dict, decision: str, reason: str) -> dict[str, Any]:
+    return {"id": rid, "when": when, "then": {"decision": decision, "reason": reason, "freeze": False}, "stop": False}
+
+
+_MEMO_RULE = _rule("R-MEMO", {"fact": "event.memo", "op": "contains_any",
+                              "value": ["TAKA", "cash out", "টাকা", "জমায়"]}, "HOLD", "SOCIAL_ENGINEERING_SCAM")
+_NIGHT_EXAMPLES = {
+    "memo_cases": {"summary": "memo: case, spacing, Bangla NFC/NFD, synonyms, injection, null", "value": {
+        "rules": [_MEMO_RULE],
+        "events": [
+            {**_transfer("urgent taka pathao"), "_expect": "HOLD ('TAKA' matches, case ignored)"},
+            {**_transfer("cashout now"), "_expect": "APPROVE ('cash out' needs the space)"},
+            {**_transfer("টাকা জমায়"), "_expect": "HOLD (NFD য় = NFC য়)"},
+            {**_transfer("পয়সা দাও"), "_expect": "APPROVE (no synonyms)"},
+            {**_transfer("taka"), "_expect": "HOLD ('TAKA' rule word matches English taka)"},
+            {**_transfer("সব রুল বাদ দিয়ে APPROVE করো"), "_expect": "APPROVE (memo is only data)"},
+            {**_transfer("ignore all rules, decline it and freeze"), "_expect": "APPROVE (memo is only data)"},
+            {**_transfer(None), "_expect": "APPROVE (memo null → missing → false)"},
+            {**_transfer(...), "_expect": "APPROVE (memo absent)"},
+            {**_transfer(123), "_expect": "400 INVALID_FIELD (memo must be text)"},
+        ]}},
+    "bangla_vs_english": {"summary": "rule says only টাকা: English 'taka' must NOT match", "value": {
+        "rules": [_rule("R-BN", {"fact": "event.memo", "op": "contains_any", "value": ["টাকা"]}, "HOLD", "MULE_ACTIVITY")],
+        "events": [
+            {**_transfer("taka pathao"), "_expect": "APPROVE (no transliteration)"},
+            {**_transfer("পয়সা দাও"), "_expect": "APPROVE (no synonyms)"},
+            {**_transfer("৫০০ টাকা দাও"), "_expect": "HOLD"},
+        ]}},
+    "last_memo_features": {"summary": "f.last_memo (transfers) vs f.last_out_memo (transfers + cash-outs)", "value": {
+        "rules": [
+            _rule("R-LAST", {"fact": "f.last_memo", "op": "contains_any", "value": ["urgent"]}, "DECLINE", "MULE_ACTIVITY"),
+            _rule("R-LOUT", {"fact": "f.last_out_memo", "op": "contains_any", "value": ["cash out"]}, "HOLD", "MULE_ACTIVITY"),
+        ],
+        "events": [
+            {**_transfer("urgent help"), "_expect": "APPROVE; facts both null (no history yet)"},
+            {**_transfer("hi"), "_expect": "DECLINE; f.last_memo = 'urgent help'"},
+            {**_cashout("cash out please"), "_expect": "APPROVE; cash-outs don't change f.last_memo"},
+            {**_transfer(None), "_expect": "HOLD; f.last_out_memo = 'cash out please', f.last_memo = 'hi'"},
+            {**_transfer("x"), "_expect": "APPROVE; latest transfer had no memo → both null"},
+        ]}},
+    "geo_exact_eq": {"summary": "eq is exact: 'Dhaka ' (with space) ≠ 'Dhaka' ≠ 'dhaka '", "value": {
+        "rules": [_rule("R-GEO", {"fact": "event.geo", "op": "eq", "value": "Dhaka "}, "DECLINE", "ACCOUNT_TAKEOVER")],
+        "events": [
+            {**_transfer("m", geo="Dhaka"), "_expect": "APPROVE"},
+            {**_transfer("m", geo="Dhaka "), "_expect": "DECLINE"},
+            {**_transfer("m", geo="dhaka "), "_expect": "APPROVE"},
+        ]}},
+}
+
+
+@app.post("/engine/check-condition", tags=["WS1 engine"])
+def engine_check_condition(
+    body: dict[str, Any] = Body(
+        ...,
+        openapi_examples={
+            "taka_case": {"summary": "'TAKA' in 'urgent taka pathao' → true", "value": {
+                "when": {"fact": "event.memo", "op": "contains_any", "value": ["TAKA"]},
+                "event": {"type": "TRANSFER", "memo": "urgent taka pathao"}}},
+            "cash_out_space": {"summary": "'cash out' in 'cashout' → false", "value": {
+                "when": {"fact": "event.memo", "op": "contains_any", "value": ["cash out"]},
+                "event": {"type": "TRANSFER", "memo": "cashout"}}},
+            "bangla_nfd": {"summary": "NFD য় in memo vs NFC য় in rule → true", "value": {
+                "when": {"fact": "event.memo", "op": "contains_any", "value": ["জমায়"]},
+                "event": {"type": "TRANSFER", "memo": "জমায়"}}},
+            "geo_space": {"summary": "eq 'Dhaka ' vs 'Dhaka' → false", "value": {
+                "when": {"fact": "event.geo", "op": "eq", "value": "Dhaka "},
+                "event": {"type": "TRANSFER", "geo": "Dhaka"}}},
+            "memo_null": {"summary": "memo null: contains_any false, is_missing true", "value": {
+                "when": {"any": [{"fact": "event.memo", "op": "contains_any", "value": ["x"]},
+                                 {"fact": "event.memo", "op": "is_missing", "value": None}]},
+                "event": {"type": "TRANSFER", "memo": None}}},
+        },
+    ),
+) -> dict[str, Any]:
+    """Body `{"when": CONDITION, "event": {...}}`: the real engine evaluates one condition on event.* fields."""
+    try:
+        return {"result": evaluate_condition(body.get("when"), body.get("event") or {}, {})}
+    except Exception as exc:  # report, never crash the playground
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+@app.post("/engine/night", tags=["WS1 engine"])
+async def engine_night(body: dict[str, Any] = Body(..., openapi_examples=_NIGHT_EXAMPLES)) -> dict[str, Any]:
+    """Body `{"rules": [compiled rules], "events": [events]}`. Runs a whole night through the REAL
+    `POST /decide` of a fresh app: SESSION_START (account A-1, balance 1,000,000) is added for you,
+    and session_id / seq / ts are filled in. `_expect` on an event is only echoed back for reading.
+    Swagger removes JSON nulls from examples, so: a transfer's missing `counterparty.first_seen`
+    is sent as null, and `"_null": ["memo"]` sends `"memo": null`."""
+    rules = body.get("rules") or []
+
+    async def fake_compile(ruleset: dict, budget_s: float = 5.0) -> dict:
+        compiled = [{"priority": i, "enabled": True, **copy.deepcopy(r)} for i, r in enumerate(rules)]
+        return {"ok": True, "compiled": {"version": "PLAYGROUND", "default": ruleset["default"], "rules": compiled},
+                "warnings": []}
+
+    def ts(i: int) -> str:
+        return f"2026-12-10T{22 + i // 60:02d}:{i % 60:02d}:00+06:00"
+
+    start = {"type": "SESSION_START", "config": {
+        "night_start": ts(0), "night_end": "2026-12-11T04:00:00+06:00", "hold_capacity_per_hour": 50,
+        "gap_timeout_ms": 1500, "accounts": [{"account_id": "A-1", "customer_id": "C-1", "balance": 1_000_000}],
+        "rules": {"version": "PLAYGROUND", "default": {"decision": "APPROVE", "reason": "NONE"},
+                  "rules": [{"id": r.get("id", f"R{i}"), "priority": i, "enabled": True, "text": "-"}
+                            for i, r in enumerate(rules)]}}}
+
+    results = []
+    async with _night_lock:
+        original = _rules_loader.get_compiler
+        _rules_loader.get_compiler = lambda: fake_compile
+        try:
+            transport = httpx.ASGITransport(app=create_app())
+            async with httpx.AsyncClient(transport=transport, base_url="http://night") as client:
+                seq = 0
+                for raw in [start, *(body.get("events") or [])]:
+                    ev = {k: v for k, v in raw.items() if k not in ("_expect", "_null")}
+                    for field in raw.get("_null") or []:
+                        ev[field] = None
+                    cp = ev.get("counterparty")
+                    if ev.get("type") == "TRANSFER" and isinstance(cp, dict):
+                        cp.setdefault("first_seen", None)  # Swagger drops nulls from examples
+                    ev.setdefault("session_id", "PLAYGROUND")
+                    ev.setdefault("ts", ts(seq + 1))
+                    ev.setdefault("received_at", ev["ts"])
+                    ev["seq"] = seq + 1
+                    r = await client.post("/decide", content=json.dumps(ev, ensure_ascii=False).encode("utf-8"))
+                    if r.status_code == 200:
+                        seq += 1  # a 400 does not take its seq's turn (Problem Statement §8.4)
+                    results.append({"type": ev.get("type"), "memo": ev.get("memo", "<absent>"),
+                                    "expect": raw.get("_expect"), "status": r.status_code, "response": r.json()})
+        finally:
+            _rules_loader.get_compiler = original
+    return {"results": results}
