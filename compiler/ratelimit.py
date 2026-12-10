@@ -10,8 +10,13 @@ budget, and every key in the GEMINI_API_KEY pool adds its own capacity.
 
 - Minute limits use a sliding 60-second window.
 - The day limit resets at midnight Pacific time, when Google resets it.
-- A call that would go over a limit is refused at once (never waits); llm.py
-  then tries the next key, then the fallback model.
+- A call over a limit waits in a first-come, first-served queue for its
+  (model, key) until a slot frees, but only while the slot will free before
+  the caller's deadline. AGENTS.md §4.6: every request is answered in under
+  8 s, and the engine cancels a compile after its 5 s budget, so a call never
+  waits past the time it is given. If its slot cannot free in time it gives
+  up at once (no pointless sleeping) and llm.py tries the next key, then the
+  fallback model, where it can queue again.
 - Tokens are reserved from an estimate before the call and corrected with
   the response's usageMetadata.totalTokenCount afterwards.
 - An HTTP 429 from Google means our count and Google's disagree: that
@@ -25,13 +30,14 @@ concurrent compiles cannot both take the last slot.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 DEFAULT_RPM = 4
@@ -80,10 +86,14 @@ class RateLimiter:
         tpm: int = DEFAULT_TPM,
         rpd: int = DEFAULT_RPD,
         clock: Callable[[], float] = time.time,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.rpm, self.tpm, self.rpd = rpm, tpm, rpd
         self._clock = clock
+        self._sleep = sleep
         self._usage: dict[tuple[str, str], _Usage] = {}
+        # One FIFO queue per (model, key): asyncio.Lock wakes waiters in arrival order.
+        self._queues: dict[tuple[str, str], asyncio.Lock] = {}
 
     @classmethod
     def from_env(cls) -> RateLimiter:
@@ -127,6 +137,51 @@ class RateLimiter:
         entry = [now, max(0, est_tokens)]
         usage.tokens.append(entry)
         return Lease(model=model, key=key_id(api_key), entry=entry)
+
+    def _wait_s(self, model: str, api_key: str, est_tokens: int) -> float | None:
+        """Seconds until every limit admits this call; None if it never can."""
+        now = self._clock()
+        usage = self._usage_for(model, api_key, now)
+        if est_tokens > self.tpm:
+            return None
+        waits = [0.0]
+        if now < usage.blocked_until:
+            waits.append(usage.blocked_until - now)
+        if usage.day_requests >= self.rpd:
+            today = datetime.fromtimestamp(now, QUOTA_TZ)
+            midnight = (today + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            waits.append(midnight.timestamp() - now)
+        if len(usage.requests) >= self.rpm:
+            waits.append(usage.requests[len(usage.requests) - self.rpm] + WINDOW_S - now)
+        used = sum(tokens for _, tokens in usage.tokens)
+        if used + est_tokens > self.tpm:
+            for at, tokens in usage.tokens:  # oldest first: wait until enough expire
+                used -= tokens
+                if used + est_tokens <= self.tpm:
+                    waits.append(at + WINDOW_S - now)
+                    break
+        return max(waits)
+
+    async def acquire(self, model: str, api_key: str, est_tokens: int, timeout_s: float) -> Lease | str:
+        """Queue for a slot for up to timeout_s; a Lease, or why there is none in time."""
+        deadline = self._clock() + max(0.0, timeout_s)
+        queue = self._queues.setdefault((model, key_id(api_key)), asyncio.Lock())
+        try:
+            await asyncio.wait_for(queue.acquire(), timeout=max(0.0, deadline - self._clock()))
+        except asyncio.TimeoutError:
+            return f"queue full: no slot before the deadline ({self.rpm}/min limit)"
+        try:
+            while True:
+                lease = self.try_acquire(model, api_key, est_tokens)
+                if not isinstance(lease, str):
+                    return lease
+                wait = self._wait_s(model, api_key, est_tokens)
+                left = deadline - self._clock()
+                if wait is None or wait > left:
+                    return f"{lease}; no slot before the deadline"
+                await self._sleep(wait + 0.01)  # slot frees; then take it
+        finally:
+            queue.release()
 
     def settle(self, lease: Lease, actual_tokens: int | None) -> None:
         """Replace the estimate with the real count (no-op when unknown)."""

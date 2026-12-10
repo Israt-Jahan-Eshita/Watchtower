@@ -13,8 +13,9 @@ case only the missing rules are sent to the fallback model.
 GEMINI_API_KEY may be a comma-separated pool. On 429/401/403 the next key is
 tried with the same model before moving on to the fallback model.
 
-Every call first asks compiler.ratelimit (RPM/TPM/RPD per model and key); a
-refused call is skipped like a failed one: next key, then the fallback model.
+Every call first queues in compiler.ratelimit for a slot within the RPM/TPM/
+RPD limits of its model and key, for as long as the budget allows; with no
+slot in time it moves on like a failed call: next key, then the fallback model.
 
 Never raises, never logs keys, and returns within budget_s.
 """
@@ -226,11 +227,15 @@ async def llm_compile(
                     if remaining < MIN_ATTEMPT_S:
                         errors.append(f"{model}: no time left in budget")
                         break
-                    # Global RPM/TPM/RPD per (model, key): refused -> next key, then fallback.
-                    lease = ratelimit.LIMITER.try_acquire(model, key, est_tokens)
+                    # Global RPM/TPM/RPD per (model, key): queue for a slot, but leave
+                    # MIN_ATTEMPT_S for the call itself; no slot in time -> next key, then fallback.
+                    lease = await ratelimit.LIMITER.acquire(
+                        model, key, est_tokens, timeout_s=remaining - MIN_ATTEMPT_S
+                    )
                     if isinstance(lease, str):
                         errors.append(f"{model}: {lease}")
                         continue
+                    remaining = model_deadline - time.monotonic()  # time spent queueing
                     try:
                         got, used_tokens = await _call_model(client, model, key, body, remaining, wanted)
                     except _AttemptError as exc:

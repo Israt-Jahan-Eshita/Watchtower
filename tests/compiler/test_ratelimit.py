@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from datetime import datetime
 
 import httpx
@@ -186,3 +188,99 @@ async def test_http_429_blocks_that_model_and_key(gemini):
     status["code"] = 200
     res = await llm.llm_compile(ITEMS, 5.0)
     assert calls == [] and any("429" in e for e in res["errors"])
+
+
+# ------------------------------------------------------------- the queue
+
+
+def _fake_time(start: float = 1_000_000.0):
+    clock = Clock(start)
+
+    async def sleep(seconds: float) -> None:
+        clock.now += seconds
+        await asyncio.sleep(0)
+
+    return clock, sleep
+
+
+@pytest.mark.asyncio
+async def test_queued_call_waits_for_its_slot_when_it_frees_in_time():
+    clock, sleep = _fake_time()
+    lim = RateLimiter(rpm=1, tpm=10**9, rpd=500, clock=clock, sleep=sleep)
+    t0 = clock.now
+    assert not isinstance(await lim.acquire("m", "k", 1, timeout_s=5), str)
+    lease = await lim.acquire("m", "k", 1, timeout_s=70)
+    assert not isinstance(lease, str)
+    assert 60 <= clock.now - t0 < 61  # waited for the first call to leave the window
+
+
+@pytest.mark.asyncio
+async def test_queued_call_gives_up_at_once_if_slot_frees_too_late():
+    clock, sleep = _fake_time()
+    lim = RateLimiter(rpm=1, tpm=10**9, rpd=500, clock=clock, sleep=sleep)
+    await lim.acquire("m", "k", 1, timeout_s=5)
+    t0 = clock.now
+    refused = await lim.acquire("m", "k", 1, timeout_s=5)
+    assert isinstance(refused, str) and "no slot before the deadline" in refused
+    assert clock.now == t0  # did not sleep for nothing
+
+
+@pytest.mark.asyncio
+async def test_queue_serves_waiters_first_come_first_served():
+    clock, sleep = _fake_time()
+    lim = RateLimiter(rpm=1, tpm=10**9, rpd=500, clock=clock, sleep=sleep)
+    t0 = clock.now
+    order: list[tuple[str, float]] = []
+
+    async def caller(name: str) -> None:
+        lease = await lim.acquire("m", "k", 1, timeout_s=1000)
+        assert not isinstance(lease, str)
+        order.append((name, round(clock.now - t0)))
+
+    await asyncio.gather(caller("A"), caller("B"), caller("C"))
+    assert [name for name, _ in order] == ["A", "B", "C"]
+    assert [at for _, at in order] == [0, 60, 120]  # never more than 1 per 60 s
+
+
+@pytest.mark.asyncio
+async def test_queue_waits_for_tokens_to_leave_the_window():
+    clock, sleep = _fake_time()
+    lim = RateLimiter(rpm=100, tpm=1000, rpd=500, clock=clock, sleep=sleep)
+    await lim.acquire("m", "k", 800, timeout_s=1)
+    clock.now += 30
+    t1 = clock.now
+    assert not isinstance(await lim.acquire("m", "k", 500, timeout_s=40), str)
+    assert 30 <= clock.now - t1 < 31  # the 800 tokens left the window at +60
+
+
+@pytest.mark.asyncio
+async def test_daily_limit_does_not_wait_until_midnight():
+    clock, sleep = _fake_time()
+    lim = RateLimiter(rpm=100, tpm=10**9, rpd=1, clock=clock, sleep=sleep)
+    await lim.acquire("m", "k", 1, timeout_s=5)
+    refused = await lim.acquire("m", "k", 1, timeout_s=5)
+    assert isinstance(refused, str) and "RPD" in refused
+
+
+@pytest.mark.asyncio
+async def test_llm_queues_for_primary_when_slot_frees_within_budget(gemini, monkeypatch):
+    calls, _ = gemini
+    clock, sleep = _fake_time()
+    monkeypatch.setattr(ratelimit, "LIMITER", RateLimiter(rpm=1, tpm=10**9, rpd=500, clock=clock, sleep=sleep))
+    await llm.llm_compile(ITEMS, 5.0)
+    clock.now += 58.5  # slot frees in 1.5 s: inside the primary's share of the budget
+    res = await llm.llm_compile(ITEMS, 5.0)
+    assert calls == [(PRIMARY, "key-a"), (PRIMARY, "key-a")]
+    assert res["rules"] and not any("limit" in e for e in res["errors"])
+
+
+@pytest.mark.asyncio
+async def test_llm_with_real_clock_never_waits_past_its_budget(gemini, monkeypatch):
+    monkeypatch.setenv("GEMINI_RPM", "1")
+    ratelimit.reset()
+    await llm.llm_compile(ITEMS, 5.0)  # primary's slot used
+    await llm.llm_compile(ITEMS, 5.0)  # fallback's slot used
+    t0 = time.monotonic()
+    res = await llm.llm_compile(ITEMS, 1.0)
+    assert time.monotonic() - t0 < 1.0
+    assert res["rules"] == {}
