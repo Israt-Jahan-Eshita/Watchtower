@@ -1,7 +1,7 @@
 """Shared fixtures for compiler tests (WS2C).
 
-- Every test starts with the cache in its start-of-process state, so tests
-  never see each other's compiled rules.
+- Every test starts with the cache in its start-of-process state and empty
+  rate-limit counters, so tests never see each other's state.
 - `fake_llm` replaces compiler.llm.llm_compile with a scripted fake that
   records every call (no network).
 """
@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from compiler import cache
+from compiler import cache, ratelimit
 from compiler import llm
 
 
@@ -23,6 +23,14 @@ def _fresh_cache():
     cache.reset()
     yield
     cache.reset()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limiter():
+    # Every test starts with empty RPM/TPM/RPD counters.
+    ratelimit.reset()
+    yield
+    ratelimit.reset()
 
 
 class FakeLLM:

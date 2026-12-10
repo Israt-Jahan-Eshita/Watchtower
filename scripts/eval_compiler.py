@@ -11,8 +11,9 @@ Gemini is the only provider, so "per provider" is reported per model.
 
 While a model is measured, the other is switched off (GEMINI_MODEL and
 GEMINI_FALLBACK_MODEL both set to it) and the cache is emptied, so every
-golden really goes to that model. Free tiers limit requests per minute: use
---batch (rules per call) and --pause (seconds between calls) to stay under it.
+golden really goes to that model. compiler/ratelimit.py refuses calls over
+GEMINI_RPM, so by default the eval waits 2 x 60 / RPM seconds between batches
+(a batch can make 2 calls: first try + retry). Override with --pause.
 """
 
 from __future__ import annotations
@@ -228,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--file", help="only this goldens file, e.g. ws2c_goldens.json")
     parser.add_argument("--batch", type=int, default=DEFAULT_BATCH, help=f"rules per call (default {DEFAULT_BATCH})")
     parser.add_argument("--budget", type=float, default=DEFAULT_BUDGET_S, help=f"seconds per compile (default {DEFAULT_BUDGET_S})")
-    parser.add_argument("--pause", type=float, default=0.0, help="seconds to wait between calls (rate limits)")
+    parser.add_argument("--pause", type=float, default=None, help="seconds between batches (default: 2 x 60 / GEMINI_RPM)")
     parser.add_argument("--json", dest="json_out", help="also write the full report to this file")
     parser.add_argument("--show-passes", action="store_true")
     args = parser.parse_args(argv)
@@ -243,6 +244,11 @@ def main(argv: list[str] | None = None) -> int:
         print("GEMINI_API_KEY is not set (put it in .env)")
         return 1
     models = args.model or configured_models()
+    if args.pause is None:
+        from compiler import ratelimit
+
+        ratelimit.reset()  # limits as set in .env
+        args.pause = 2 * 60.0 / ratelimit.LIMITER.rpm
     print(f"{len(goldens)} goldens from {', '.join(p.name for p in paths)}; models: {', '.join(models)}")
 
     reports = []
