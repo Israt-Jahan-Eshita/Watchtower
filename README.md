@@ -2,10 +2,6 @@
 
 Real-time deterministic transaction risk and fraud rule engine exposing `GET /health` and `POST /decide` over HTTP.
 
-![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![FastAPI 0.166](https://img.shields.io/badge/FastAPI-0.166.0-009688?logo=fastapi&logoColor=white)
-![Tests 9%2F9](https://img.shields.io/badge/Engine%20Tests-9%2F9%20Passing-2EA44F)
-
 ---
 
 ## 1. Overview
@@ -132,7 +128,7 @@ flowchart LR
     STUB --> OUT
 ```
 
-The engine communicates with the compiler strictly through the frozen contract `async def compile_ruleset(ruleset: dict, budget_s: float = 6.0) -> dict`. Currently `COMPILER=stub` (`app/compiler_stub.py`) is active on this branch; setting `COMPILER=real` switches to the `compiler/` package with zero engine code changes once merged.
+The engine communicates with the compiler strictly through the contract `async def compile_ruleset(ruleset: dict, budget_s: float = 6.0) -> dict`. Setting the `COMPILER` environment variable (`stub` or `real`) switches implementations with zero engine code changes.
 
 ---
 
@@ -148,7 +144,7 @@ The engine communicates with the compiler strictly through the frozen contract `
 | State Store | In-memory Python dataclasses & dicts | `app/session.py`, `app/ledger.py`, `app/history.py` | Isolated short-lived nights; zero external DB latency; matches ephemeral free-tier hosting |
 | Rule Compilation | `app/rules_loader.py` (`stub` / `compiler/` via Groq & Gemini) | `SESSION_START`, `RULES_UPDATE` only | Strict separation: only English rule texts ever reach a compiler; event data stays 100% local |
 | Hosting | Render (Native Python, Free Web Service) | Production deployment | Zero-Docker GitHub deploy with `.python-version` support and HTTPS |
-| Source Control | Git + GitHub | Team branch workflow | Isolated workstream branches (`ws1-engine`, `ws2-compiler`, `ws3-qa`, `dev`, `main`) |
+| Source Control | Git + GitHub | Repository hosting | Versioned deployment and collaborative review |
 
 ---
 
@@ -203,24 +199,17 @@ All specification ambiguities are centralized as named switches in `app/policy.p
 
 ## 8. Testing
 
-### Engine Tests (Implemented & Verified)
+| Suite | Path | Scope |
+|---|---|---|
+| Night 0 Replay | `tests/engine/test_night0.py` | Replays `tests/nights/Night_0.json` end-to-end including the concurrent out-of-order wave `[4, 3]`, asserting status, decision, reason codes, matched rules, actions, `balance_after`, and all `facts` |
+| Core Engine Suite | `tests/engine/test_engine_comprehensive.py` | Raw-byte parsing, validation error codes, idempotency & payload mismatch, gap timeout & stale sequence rejection, hourly hold capacity, freezes, `INTERNAL` transfers, analyst verdicts, concurrent burst safety, session isolation, large integers, and Unicode NFC `contains_any` |
+| Edge Case Suite | `tests/engine/test_edge_cases.py` | Inclusive window boundaries, unlisted field filtering, priority/codepoint tie-breaking, non-transfer built-in missingness, default `HOLD` capacity & default `DECLINE` freeze rules, parked duplicates, and non-422 compilation handling |
 
-| Suite | File | Coverage | Latest Result |
-|---|---|---|---|
-| Night 0 Replay | `tests/engine/test_night0.py` | Replays `tests/nights/Night_0.json` end-to-end including concurrent out-of-order wave `[4, 3]`, asserting status, decision, reasons, matched rules, actions, `balance_after`, and all `facts` | **Passed** |
-| Comprehensive Traps | `tests/engine/test_engine_comprehensive.py` | Traps T1–T41: raw bytes, validation codes, `SESSION_START` duplicate/mismatch, in-flight compile vs gap timer, gap timeout + `STALE_SEQ`, hourly hold capacity, freeze, `INTERNAL` credits to frozen receiver, verdicts, 30-request concurrent rush, cross-session isolation, 64-bit ints, Bangla NFC `contains_any` | **Passed** |
-| Edge Cases | `tests/engine/test_edge_cases.py` | Inclusive window boundaries (`W*60` vs `W*60+1`), policy A9 unlisted field filtering, priority/codepoint tie-breaking, `CARD_TXN` missing built-ins, default `HOLD` capacity, default `DECLINE` no-freeze, parked duplicates, no-422 guarantee | **Passed** |
+### Running Tests
 
-Command and observed output (`pytest tests/engine -v`):
-
-```text
-9 passed in 1.11s
+```bash
+pytest tests/engine -q
 ```
-
-### Additional Workstream Suites (Planned / In Progress)
-
-- **Compiler unit tests & goldens (`tests/compiler/`, `scripts/eval_compiler.py`):** Owned by WS2 (`ws2-compiler` branch); not yet merged into `dev`.
-- **Scenario night suite & HTTP runner (`tests/run_nights.py`, `tests/nights/C-*.json`, `D-*.json`, `B-*.json`):** Owned by WS3/WS2; not yet merged into `dev`.
 
 ---
 
@@ -243,21 +232,21 @@ Watchtower/
 │   ├── rules_loader.py       Env-driven compiler loader (COMPILER=stub|real) with safe timeout wrapper
 │   └── compiler_stub.py      Exact-text Night 0 ruleset stub matching the frozen compiler contract
 ├── compiler/
-│   └── __init__.py           Rule compiler package slot (WS2)
+│   └── __init__.py           Rule compiler package
 ├── shared/
-│   └── keywords.json         Frozen machine-readable registry of built-ins, features, and event fields
+│   └── keywords.json         Machine-readable registry of built-ins, features, and event fields
 ├── scripts/
-│   └── .gitkeep              Compiler evaluation & CLI scripts directory (WS2)
+│   └── .gitkeep              Compiler utility & evaluation scripts
 ├── tests/
 │   ├── __init__.py           Test package marker
 │   ├── engine/
 │   │   ├── test_night0.py                End-to-end Night 0 replay with OOO wave [4, 3]
-│   │   ├── test_engine_comprehensive.py  Full T1-T41, concurrency, ledger, and ordering suite
-│   │   └── test_edge_cases.py            Window boundaries, A9, ties, defaults, parked duplicates
+│   │   ├── test_engine_comprehensive.py  Validation, concurrency, ledger, ordering, and rule tests
+│   │   └── test_edge_cases.py            Window boundaries, tie-breaking, defaults, parked duplicates
 │   ├── compiler/
-│   │   └── __init__.py       Compiler unit tests directory (WS2)
+│   │   └── __init__.py       Compiler test package
 │   └── nights/
-│       └── Night_0.json      Official practice night fixture
+│       └── Night_0.json      Practice night fixture
 ├── requirements.txt          Pinned dependencies
 ├── .python-version           Pinned runtime version (3.12.13)
 ├── .env.example              Safe environment variable template (no real secrets)
@@ -337,19 +326,20 @@ Watchtower runs on Render's native Python web service (no Docker required):
 
 - **In-memory state:** Session balances, holds, and history live in process RAM for minimum latency and zero external infrastructure overhead. A mid-night server restart or free-tier spin-down clears active session state.
 - **External compiler quotas & latency:** When `COMPILER=real` is active, rule translation depends on external provider rate limits (RPM/TPM) and latency within the 5-second compilation budget. Text-hash caching, deterministic outcome parsing, and multi-provider/multi-key failover mitigate—but do not eliminate—upstream outages.
-- **Stub compiler on current branch:** Until the `compiler/` package is merged from `ws2-compiler`, `COMPILER=stub` compiles only exact Night 0 rule texts and omits unknown enabled rules with a warning.
+- **Stub compiler mode:** When `COMPILER=stub` is configured, only exact Night 0 rule texts are compiled; unseen enabled rules are omitted with a warning while returning `200 ACK`.
 
 ---
 
-## 13. Engineering Workflow & External Services
+## 13. External Services & Data Boundary
 
-- **Runtime external services:** None in the core engine (`app/`). When `COMPILER=real` is enabled, only the `compiler/` module contacts external language-model endpoints (Groq and Gemini) with English rule texts—never customer or transaction payloads.
-- **Development workflow:** Specification review, architecture design, code implementation, and automated trap-list verification were carried out collaboratively by the team using modern developer coding assistants and verified deterministically against the Night 0 fixture and `pytest`.
+- **Core engine (`app/`):** Fully deterministic with zero outbound network calls. Customer profiles, balances, transactions, and memos never leave the service.
+- **Rule compiler (`compiler/`):** When `COMPILER=real` is active, only English rule texts from `SESSION_START` and `RULES_UPDATE` are sent to external language-model endpoints (Groq / Gemini) for condition translation.
 
 ---
 
 ## 14. Team
 
-- `<Team Member 1>` — WS1 Engine (`app/`, `tests/engine/`, `shared/keywords.json`)
-- `<Team Member 2>` — WS2 Rule Compiler (`compiler/`, `tests/compiler/`, `scripts/`)
-- `<Team Member 3>` — WS3 QA, Scenario Runner & Deployment (`tests/run_nights.py`, `tests/nights/`, Render)
+- `<Team Member 1>`
+- `<Team Member 2>`
+- `<Team Member 3>`
+- `<Team Member 4>`
