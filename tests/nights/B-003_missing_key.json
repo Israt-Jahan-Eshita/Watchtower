@@ -1,0 +1,266 @@
+{
+ "night": "T-B-003",
+ "path": "main",
+ "theme": "missing key: a card feature on a transfer is null (not 0); the leaf is false and `not` makes it true",
+ "waves": [],
+ "deliveries": [
+  {
+   "event": {
+    "session_id": "T-B-003",
+    "seq": 1,
+    "received_at": "2026-12-10T22:00:00+06:00",
+    "type": "SESSION_START",
+    "ts": "2026-12-10T22:00:00+06:00",
+    "config": {
+     "night_start": "2026-12-10T22:00:00+06:00",
+     "night_end": "2026-12-11T04:00:00+06:00",
+     "hold_capacity_per_hour": 5,
+     "gap_timeout_ms": 1500,
+     "accounts": [
+      {
+       "account_id": "A-203",
+       "customer_id": "C-203",
+       "balance": 50000
+      }
+     ],
+     "rules": {
+      "version": "R-1",
+      "default": {
+       "decision": "APPROVE",
+       "reason": "NONE"
+      },
+      "rules": [
+       {
+        "id": "R-CARD",
+        "priority": 10,
+        "enabled": true,
+        "text": "If the same card made 1 or more card payments in the 10 minutes before this one, decline it as card testing, and keep checking the rest."
+       },
+       {
+        "id": "R-NOCARD",
+        "priority": 20,
+        "enabled": true,
+        "text": "If it is not the case that the same card made 1 or more card payments in the 10 minutes before this one, hold it for the analysts with no fraud reason, and keep checking the rest."
+       }
+      ]
+     }
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "session start; ruleset R-1 compiled",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-003",
+    "seq": 2,
+    "received_at": "2026-12-10T22:05:00+06:00",
+    "type": "CARD_TXN",
+    "ts": "2026-12-10T22:05:00+06:00",
+    "customer": {
+     "id": "C-203",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-203",
+    "amount": 500,
+    "card_id": "K-1",
+    "merchant": {
+     "id": "M-1",
+     "category": "GROCERY",
+     "country": "BD"
+    },
+    "entry_mode": "POS"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [
+     "R-NOCARD"
+    ],
+    "actions": [],
+    "balance_after": 49500,
+    "facts": {
+     "f.card_count_10m": 0
+    }
+   },
+   "note": "no earlier payment on K-1 -> 0; R-CARD false; not(false) -> R-NOCARD HOLD; reasons all NONE -> [NONE]",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-003",
+    "seq": 3,
+    "received_at": "2026-12-10T22:08:00+06:00",
+    "type": "CARD_TXN",
+    "ts": "2026-12-10T22:08:00+06:00",
+    "customer": {
+     "id": "C-203",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-203",
+    "amount": 400,
+    "card_id": "K-1",
+    "merchant": {
+     "id": "M-1",
+     "category": "GROCERY",
+     "country": "BD"
+    },
+    "entry_mode": "POS"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "CARD_TESTING"
+    ],
+    "matched_rules": [
+     "R-CARD"
+    ],
+    "actions": [],
+    "balance_after": 49500,
+    "facts": {
+     "f.card_count_10m": 1
+    }
+   },
+   "note": "K-1 paid at 22:05 (held, still history) -> 1; R-CARD DECLINE; R-NOCARD not(true) = false",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-003",
+    "seq": 4,
+    "received_at": "2026-12-10T22:09:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:09:00+06:00",
+    "customer": {
+     "id": "C-203",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-203",
+    "amount": 2000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [
+     "R-NOCARD"
+    ],
+    "actions": [],
+    "balance_after": 47500,
+    "facts": {
+     "f.card_count_10m": null
+    }
+   },
+   "note": "a TRANSFER has no card_id -> feature missing (null); leaf false for gte, not() -> true (§1.4 'that is intended')",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-003",
+    "seq": 5,
+    "received_at": "2026-12-10T22:10:00+06:00",
+    "type": "CARD_TXN",
+    "ts": "2026-12-10T22:10:00+06:00",
+    "customer": {
+     "id": "C-203",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-203",
+    "amount": 300,
+    "card_id": "K-2",
+    "merchant": {
+     "id": "M-1",
+     "category": "GROCERY",
+     "country": "BD"
+    },
+    "entry_mode": "POS"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [
+     "R-NOCARD"
+    ],
+    "actions": [],
+    "balance_after": 47200,
+    "facts": {
+     "f.card_count_10m": 0
+    }
+   },
+   "note": "different card K-2: K-1 payments do not count -> 0; 3rd hold this hour (cap 5)",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-003",
+    "seq": 6,
+    "received_at": "2026-12-10T22:20:00+06:00",
+    "type": "SESSION_END",
+    "ts": "2026-12-10T22:20:00+06:00"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "end of night",
+   "confidence": "explicit"
+  }
+ ]
+}

@@ -1,0 +1,275 @@
+{
+ "night": "T-B-006",
+ "path": "main",
+ "theme": "ordering: priority then id on ties, stop ends evaluation, disabled rule skipped, NONE dropped next to a fraud reason",
+ "waves": [],
+ "deliveries": [
+  {
+   "event": {
+    "session_id": "T-B-006",
+    "seq": 1,
+    "received_at": "2026-12-10T22:00:00+06:00",
+    "type": "SESSION_START",
+    "ts": "2026-12-10T22:00:00+06:00",
+    "config": {
+     "night_start": "2026-12-10T22:00:00+06:00",
+     "night_end": "2026-12-11T04:00:00+06:00",
+     "hold_capacity_per_hour": 5,
+     "gap_timeout_ms": 1500,
+     "accounts": [
+      {
+       "account_id": "A-206",
+       "customer_id": "C-206",
+       "balance": 100000
+      }
+     ],
+     "rules": {
+      "version": "R-1",
+      "default": {
+       "decision": "APPROVE",
+       "reason": "NONE"
+      },
+      "rules": [
+       {
+        "id": "R-B",
+        "priority": 10,
+        "enabled": true,
+        "text": "If the amount is 1000 Taka or more, hold it for the analysts as mule activity, and keep checking the rest."
+       },
+       {
+        "id": "R-A",
+        "priority": 10,
+        "enabled": true,
+        "text": "If the amount is 5000 Taka or more, decline it as an account takeover, and don't check any further rules."
+       },
+       {
+        "id": "R-C",
+        "priority": 5,
+        "enabled": false,
+        "text": "If the amount is 1 Taka or more, decline it as card testing, freeze the account, and don't check any further rules."
+       },
+       {
+        "id": "R-D",
+        "priority": 30,
+        "enabled": true,
+        "text": "If the amount is 2000 Taka or more, approve it with no fraud reason, and keep checking the rest."
+       }
+      ]
+     }
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "session start; ruleset R-1 compiled",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-006",
+    "seq": 2,
+    "received_at": "2026-12-10T22:05:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:05:00+06:00",
+    "customer": {
+     "id": "C-206",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-206",
+    "amount": 500,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 99500,
+    "facts": {}
+   },
+   "note": "order R-A(10) < R-B(10) by id, then R-D(30); R-C disabled; 500 matches none -> default",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-006",
+    "seq": 3,
+    "received_at": "2026-12-10T22:10:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:10:00+06:00",
+    "customer": {
+     "id": "C-206",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-206",
+    "amount": 1500,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "MULE_ACTIVITY"
+    ],
+    "matched_rules": [
+     "R-B"
+    ],
+    "actions": [],
+    "balance_after": 98000,
+    "facts": {}
+   },
+   "note": "R-A no (< 5000), R-B yes, R-D no; disabled R-C would have declined + frozen",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-006",
+    "seq": 4,
+    "received_at": "2026-12-10T22:15:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:15:00+06:00",
+    "customer": {
+     "id": "C-206",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-206",
+    "amount": 3000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "MULE_ACTIVITY"
+    ],
+    "matched_rules": [
+     "R-B",
+     "R-D"
+    ],
+    "actions": [],
+    "balance_after": 95000,
+    "facts": {}
+   },
+   "note": "R-B HOLD + R-D APPROVE: A1 most severe HOLD; A2/A10 NONE dropped next to MULE_ACTIVITY",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-006",
+    "seq": 5,
+    "received_at": "2026-12-10T22:20:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:20:00+06:00",
+    "customer": {
+     "id": "C-206",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-206",
+    "amount": 6000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "ACCOUNT_TAKEOVER"
+    ],
+    "matched_rules": [
+     "R-A"
+    ],
+    "actions": [],
+    "balance_after": 95000,
+    "facts": {}
+   },
+   "note": "R-A sorts first (same priority, 'R-A' < 'R-B') and stops: R-B, R-D never evaluated; no freeze said",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-006",
+    "seq": 6,
+    "received_at": "2026-12-10T22:30:00+06:00",
+    "type": "SESSION_END",
+    "ts": "2026-12-10T22:30:00+06:00"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "end of night",
+   "confidence": "explicit"
+  }
+ ]
+}

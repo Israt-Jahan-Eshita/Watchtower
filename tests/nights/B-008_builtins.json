@@ -1,0 +1,311 @@
+{
+ "night": "T-B-008",
+ "path": "main",
+ "theme": "built-ins: minutes since beneficiary add (floor), first_seen_days, account.balance; counterparty facts missing off TRANSFER",
+ "waves": [],
+ "deliveries": [
+  {
+   "event": {
+    "session_id": "T-B-008",
+    "seq": 1,
+    "received_at": "2026-12-10T22:00:00+06:00",
+    "type": "SESSION_START",
+    "ts": "2026-12-10T22:00:00+06:00",
+    "config": {
+     "night_start": "2026-12-10T22:00:00+06:00",
+     "night_end": "2026-12-11T04:00:00+06:00",
+     "hold_capacity_per_hour": 5,
+     "gap_timeout_ms": 1500,
+     "accounts": [
+      {
+       "account_id": "A-208",
+       "customer_id": "C-208",
+       "balance": 20000
+      }
+     ],
+     "rules": {
+      "version": "R-1",
+      "default": {
+       "decision": "APPROVE",
+       "reason": "NONE"
+      },
+      "rules": [
+       {
+        "id": "R-NEWBEN",
+        "priority": 10,
+        "enabled": true,
+        "text": "If the payee was added as a beneficiary 30 minutes ago or less and the payee was first paid 2 days ago or less, hold it for the analysts as a social engineering scam, and keep checking the rest."
+       },
+       {
+        "id": "R-LOWBAL",
+        "priority": 20,
+        "enabled": true,
+        "text": "If the money the customer could still spend before this event is less than 5000 Taka, decline it with no fraud reason, and keep checking the rest."
+       }
+      ]
+     }
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "session start; ruleset R-1 compiled",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-008",
+    "seq": 2,
+    "received_at": "2026-12-10T22:00:30+06:00",
+    "type": "BENEFICIARY_ADD",
+    "ts": "2026-12-10T22:00:30+06:00",
+    "customer": {
+     "id": "C-208",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "beneficiary": {
+     "account_id": "X-900",
+     "bank": "City Bank",
+     "name": "New Friend"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "beneficiary X-900 added",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-008",
+    "seq": 3,
+    "received_at": "2026-12-10T22:30:30+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:30:30+06:00",
+    "customer": {
+     "id": "C-208",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-208",
+    "amount": 3000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-900",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-12-09"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "SOCIAL_ENGINEERING_SCAM"
+    ],
+    "matched_rules": [
+     "R-NEWBEN"
+    ],
+    "actions": [],
+    "balance_after": 17000,
+    "facts": {
+     "counterparty.mins_since_beneficiary_add": 30,
+     "counterparty.first_seen_days": 1,
+     "account.balance": 20000
+    }
+   },
+   "note": "30 min 0 s since 22:00:30 -> 30 <= 30; 2026-12-10 minus 2026-12-09 = 1 day; balance 20000 not < 5000",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-008",
+    "seq": 4,
+    "received_at": "2026-12-10T22:31:30+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:31:30+06:00",
+    "customer": {
+     "id": "C-208",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-208",
+    "amount": 12500,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-900",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-12-09"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 4500,
+    "facts": {
+     "counterparty.mins_since_beneficiary_add": 31,
+     "counterparty.first_seen_days": 1,
+     "account.balance": 17000
+    }
+   },
+   "note": "floor(31 min 0 s) = 31 > 30 -> R-NEWBEN false; balance before = 17000 (hold reserved); 17000 - 12500",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-008",
+    "seq": 5,
+    "received_at": "2026-12-10T22:40:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:40:00+06:00",
+    "customer": {
+     "id": "C-208",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-208",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-555",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [
+     "R-LOWBAL"
+    ],
+    "actions": [],
+    "balance_after": 4500,
+    "facts": {
+     "counterparty.mins_since_beneficiary_add": null,
+     "counterparty.first_seen_days": null,
+     "account.balance": 4500
+    }
+   },
+   "note": "X-555 never added -> null; first_seen null -> first_seen_days null; 4500 < 5000 -> DECLINE with reason NONE",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-008",
+    "seq": 6,
+    "received_at": "2026-12-10T22:45:00+06:00",
+    "type": "CARD_TXN",
+    "ts": "2026-12-10T22:45:00+06:00",
+    "customer": {
+     "id": "C-208",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-208",
+    "amount": 100,
+    "card_id": "K-1",
+    "merchant": {
+     "id": "M-1",
+     "category": "GROCERY",
+     "country": "BD"
+    },
+    "entry_mode": "POS"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [
+     "R-LOWBAL"
+    ],
+    "actions": [],
+    "balance_after": 4500,
+    "facts": {
+     "counterparty.mins_since_beneficiary_add": null,
+     "counterparty.first_seen_days": null,
+     "account.balance": 4500
+    }
+   },
+   "note": "counterparty.* only exist on TRANSFER -> null on CARD_TXN; balance 4500 < 5000",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-008",
+    "seq": 7,
+    "received_at": "2026-12-10T22:50:00+06:00",
+    "type": "SESSION_END",
+    "ts": "2026-12-10T22:50:00+06:00"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "end of night",
+   "confidence": "explicit"
+  }
+ ]
+}

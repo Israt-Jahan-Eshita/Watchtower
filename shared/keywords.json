@@ -1,5 +1,5 @@
 {
- "_about": "Machine-readable copy of Rule Language §1.5 and §2 (keyword table). Shared by engine and compiler. FROZEN: change only with whole-team agreement, logged in docs/DECISIONS.md. If this file and the spec ever differ, the spec wins.",
+ "_about": "Machine-readable copy of Rule Language §1.5 and §2 (keyword table). Shared by engine and compiler. If this file and the spec ever differ, the spec wins.",
  "_semantics": {
   "window": "past event counts if its ts is in [t - window_min*60s, t], both ends included (seconds math).",
   "include_current": "true = the current event is also counted if it matches types/filter/key. false = only earlier history.",
