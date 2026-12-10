@@ -9,16 +9,16 @@ It is one HTTPS service with two endpoints. It reads the bank's fraud rules in p
 
 | Item | Value |
 |---|---|
-| Base URL | `<DEPLOYED_BASE_URL>` |
+| Base URL | `https://watchtower-8v7k.onrender.com` |
 | Repository | https://github.com/Israt-Jahan-Eshita/Watchtower |
 | Health | `GET /health` → `200 {"status":"ok"}` |
 | Decide | `POST /decide` → `200` decision body, or `400` / `409` `{"error":"<CODE>"}` |
 
 ```bash
-curl -s <DEPLOYED_BASE_URL>/health
+curl -s https://watchtower-8v7k.onrender.com/health
 # {"status":"ok"}
 
-curl -s -X POST <DEPLOYED_BASE_URL>/decide -H "Content-Type: application/json" -d '{
+curl -s -X POST https://watchtower-8v7k.onrender.com/decide -H "Content-Type: application/json" -d '{
   "session_id": "S-014", "seq": 1, "type": "SESSION_START",
   "ts": "2026-12-10T22:30:00+06:00", "received_at": "2026-12-10T22:30:00+06:00",
   "config": {
@@ -239,6 +239,7 @@ Open `http://localhost:8000/docs` to try the endpoints.
 | `GEMINI_API_KEY` | none | One key, or several separated by commas |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | Primary model |
 | `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Fallback model |
+| `GEMINI_THINKING` | model default | Thinking level: `minimal` keeps compiles fast (set in `render.yaml`) |
 | `GEMINI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta` | API base URL |
 | `GEMINI_RPM` / `GEMINI_TPM` / `GEMINI_RPD` | `4` / `250000` / `500` | Local quota per (model, key) |
 
