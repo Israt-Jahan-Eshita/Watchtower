@@ -1,0 +1,271 @@
+{
+ "night": "T-B-004",
+ "path": "main",
+ "theme": "type strictness: true never equals the number 1; neq is false on a missing memo; strings are case-sensitive",
+ "waves": [],
+ "deliveries": [
+  {
+   "event": {
+    "session_id": "T-B-004",
+    "seq": 1,
+    "received_at": "2026-12-10T22:00:00+06:00",
+    "type": "SESSION_START",
+    "ts": "2026-12-10T22:00:00+06:00",
+    "config": {
+     "night_start": "2026-12-10T22:00:00+06:00",
+     "night_end": "2026-12-11T04:00:00+06:00",
+     "hold_capacity_per_hour": 5,
+     "gap_timeout_ms": 1500,
+     "accounts": [
+      {
+       "account_id": "A-204",
+       "customer_id": "C-204",
+       "balance": 30000
+      }
+     ],
+     "rules": {
+      "version": "R-1",
+      "default": {
+       "decision": "APPROVE",
+       "reason": "NONE"
+      },
+      "rules": [
+       {
+        "id": "R-TYPE",
+        "priority": 10,
+        "enabled": true,
+        "text": "If whether the payee is new equals the number 1, decline it as an account takeover, and keep checking the rest."
+       },
+       {
+        "id": "R-MEMO",
+        "priority": 20,
+        "enabled": true,
+        "text": "If the memo is something other than \"salary\", hold it for the analysts as a social engineering scam, and keep checking the rest."
+       }
+      ]
+     }
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "session start; ruleset R-1 compiled",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-004",
+    "seq": 2,
+    "received_at": "2026-12-10T22:05:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:05:00+06:00",
+    "customer": {
+     "id": "C-204",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-204",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    },
+    "memo": "rent"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "SOCIAL_ENGINEERING_SCAM"
+    ],
+    "matched_rules": [
+     "R-MEMO"
+    ],
+    "actions": [],
+    "balance_after": 29000,
+    "facts": {
+     "counterparty.is_new": true
+    }
+   },
+   "note": "is_new = true, but true eq 1 is false (booleans are not numbers, §1.4); memo 'rent' neq 'salary' -> R-MEMO; event.memo not echoed",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-004",
+    "seq": 3,
+    "received_at": "2026-12-10T22:10:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:10:00+06:00",
+    "customer": {
+     "id": "C-204",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-204",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 28000,
+    "facts": {
+     "counterparty.is_new": false
+    }
+   },
+   "note": "no memo key: neq on a missing fact is false (§1.4 includes neq); first_seen set -> is_new false; default APPROVE",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-004",
+    "seq": 4,
+    "received_at": "2026-12-10T22:15:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:15:00+06:00",
+    "customer": {
+     "id": "C-204",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-204",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    },
+    "memo": "salary"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 27000,
+    "facts": {
+     "counterparty.is_new": false
+    }
+   },
+   "note": "memo exactly 'salary' -> neq false",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-004",
+    "seq": 5,
+    "received_at": "2026-12-10T22:20:00+06:00",
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:20:00+06:00",
+    "customer": {
+     "id": "C-204",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka",
+     "account_age_days": 900,
+     "last_active_days": 1
+    },
+    "account_id": "A-204",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-500",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": "2026-11-01"
+    },
+    "memo": "Salary"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "SOCIAL_ENGINEERING_SCAM"
+    ],
+    "matched_rules": [
+     "R-MEMO"
+    ],
+    "actions": [],
+    "balance_after": 26000,
+    "facts": {
+     "counterparty.is_new": false
+    }
+   },
+   "note": "'Salary' != 'salary': exact, case-sensitive compare -> R-MEMO",
+   "confidence": "explicit"
+  },
+  {
+   "event": {
+    "session_id": "T-B-004",
+    "seq": 6,
+    "received_at": "2026-12-10T22:30:00+06:00",
+    "type": "SESSION_END",
+    "ts": "2026-12-10T22:30:00+06:00"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "note": "end of night",
+   "confidence": "explicit"
+  }
+ ]
+}
