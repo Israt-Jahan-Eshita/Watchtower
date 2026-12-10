@@ -9,7 +9,7 @@ It is one HTTPS service with two endpoints. It reads the bank's fraud rules in p
 
 | Item | Value |
 |---|---|
-| Base URL | `https://watchtower-8v7k.onrender.com` |
+| Base URL | https://watchtower-8v7k.onrender.com |
 | Repository | https://github.com/Israt-Jahan-Eshita/Watchtower |
 | Health | `GET /health` → `200 {"status":"ok"}` |
 | Decide | `POST /decide` → `200` decision body, or `400` / `409` `{"error":"<CODE>"}` |
@@ -29,6 +29,18 @@ curl -s -X POST https://watchtower-8v7k.onrender.com/decide -H "Content-Type: ap
   }}'
 # {"decision":"ACK","reason_codes":["NONE"],"matched_rules":[],"actions":[]}
 ```
+
+### Note: fix made after the demo video
+
+The video was recorded before this fix, so it is not shown there.
+
+- **Problem:** a new rule text (for example "RTGS transfer of 25000 Taka or more: hold") took the whole 5 s compile budget on the primary model (`gemini-3.8-flash`, thinking by default). The fallback model never ran, so the rule was dropped and the transfer was approved by default.
+- **Fix (commit `4fa6c6a`):**
+  - While the fallback is still untried, one model call gets at most 60% of the time left.
+  - A timeout now moves on to `gemini-3.5-flash-lite` instead of giving up.
+  - `GEMINI_THINKING=minimal` keeps calls short.
+  - Regression tests were added.
+- **Result:** with the primary hanging, the same rule compiles through the fallback in about 2.8 s and the transfer is correctly `HOLD`.
 
 ---
 
