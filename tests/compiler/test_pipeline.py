@@ -8,6 +8,7 @@ Layer 1 / Layer 3 are WS2A's real outcome parser and validator.
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -395,3 +396,108 @@ async def test_engine_night0_replay_with_compiler_real(fake_llm, monkeypatch):
     assert get_compiler() is compiler.compile_ruleset
     await test_night0_replay_with_ooo_wave()
     assert fake_llm.call_count == 0
+
+
+# ------------------------------------------- dev tools (scripts/, no network)
+
+
+def test_eval_compare_ignores_all_any_order_but_not_list_order():
+    from scripts.eval_compiler import compare
+
+    golden = {
+        "expected_when": {"all": [
+            {"fact": "event.rail", "op": "in", "value": ["RTGS", "NPSB"]},
+            {"fact": "event.amount", "op": "gte", "value": 100},
+        ]},
+        "expected_then": {"decision": "HOLD", "reason": "NONE"},
+        "expected_stop": False,
+    }
+    then = {"decision": "HOLD", "reason": "NONE", "freeze": False}
+    swapped = {"all": list(reversed(golden["expected_when"]["all"]))}
+    assert compare(golden, {"when": swapped, "then": then, "stop": False}) == []
+
+    reordered_list = {"all": [
+        {"fact": "event.rail", "op": "in", "value": ["NPSB", "RTGS"]},
+        {"fact": "event.amount", "op": "gte", "value": 100},
+    ]}
+    assert compare(golden, {"when": reordered_list, "then": then, "stop": False})
+
+
+def test_eval_compare_keeps_true_and_1_apart():
+    from scripts.eval_compiler import compare
+
+    golden = {
+        "expected_when": {"fact": "counterparty.is_new", "op": "eq", "value": 1},
+        "expected_then": {"decision": "DECLINE", "reason": "ACCOUNT_TAKEOVER"},
+        "expected_stop": True,
+    }
+    got = {
+        "when": {"fact": "counterparty.is_new", "op": "eq", "value": True},
+        "then": {"decision": "DECLINE", "reason": "ACCOUNT_TAKEOVER", "freeze": False},
+        "stop": True,
+    }
+    assert compare(golden, got)[0].startswith("when:")
+    assert compare(golden, None) == ["not compiled"]
+
+
+def test_eval_goldens_file_name_cannot_leave_goldens_folder():
+    from scripts.eval_compiler import golden_files
+
+    assert golden_files("../../../.env") == []
+    assert golden_files("ws2c_goldens.json")[0].name == "ws2c_goldens.json"
+
+
+@pytest.mark.asyncio
+async def test_eval_run_goldens_restores_precompiled_cache(fake_llm):
+    from scripts.eval_compiler import run_goldens
+
+    fake_llm.answer = _answer_by_text
+    golden = {"id": "g-1", "_file": "x.json", "text": MULE_TEXT, "expected_when": MULE_RULE["when"],
+              "expected_then": MULE_RULE["then"], "expected_stop": False}
+    report = await run_goldens([golden], batch=1, budget_s=5.0)
+    assert (report["passed"], report["total"]) == (1, 1)
+    r1, _ = _night0_rulesets()
+    assert cache.get(r1["rules"][0]["text"]) is not None
+
+
+def test_env_loader_never_overrides_shell(tmp_path, monkeypatch):
+    from scripts.env_loader import load_env
+
+    env = tmp_path / ".env"
+    env.write_text('# comment\nWT_A=from_file\nWT_B="quoted"\nexport WT_C=x\n\n', encoding="utf-8")
+    monkeypatch.setenv("WT_A", "from_shell")
+    monkeypatch.delenv("WT_B", raising=False)
+    monkeypatch.delenv("WT_C", raising=False)
+    assert load_env(env) == 2
+    assert os.environ["WT_A"] == "from_shell"
+    assert os.environ["WT_B"] == "quoted" and os.environ["WT_C"] == "x"
+
+
+def test_playground_endpoints_without_network(fake_llm):
+    from fastapi.testclient import TestClient
+
+    from scripts.compiler_playground import app
+
+    client = TestClient(app)
+    assert client.post("/outcome", json={}).json()["outcome"]["decision"] == "DECLINE"
+    assert client.post("/validate", json={}).json() == {"valid": True, "errors": []}
+    assert client.get("/keywords").json()["count"] > 0
+    assert client.get("/prompt").json()["chars"] > 0
+    compiled = client.post("/compile", json={}).json()  # Night 0 R-2 default body
+    assert compiled["ok"] is True and fake_llm.call_count == 0
+    assert client.post("/compile/golden", json={"file": "missing.json"}).status_code == 404
+
+
+def test_eval_compare_treats_every_unknown_slug_alike():
+    from scripts.eval_compiler import compare
+
+    golden = {
+        "expected_when": {"not": {"fact": "unknown.risk_score", "op": "gte", "value": 80}},
+        "expected_then": {"decision": "APPROVE", "reason": "NONE"},
+        "expected_stop": False,
+    }
+    then = {"decision": "APPROVE", "reason": "NONE", "freeze": False}
+    other_slug = {"not": {"fact": "unknown.customer_risk_score", "op": "gte", "value": 80}}
+    assert compare(golden, {"when": other_slug, "then": then, "stop": False}) == []
+    real_fact = {"not": {"fact": "f.out_cnt_60m", "op": "gte", "value": 80}}
+    assert compare(golden, {"when": real_fact, "then": then, "stop": False})
