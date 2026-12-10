@@ -141,10 +141,11 @@ def process_event(
     receiver_id = event["counterparty"]["account_id"] if etype == "TRANSFER" else None
 
     if decision == "APPROVE":
-        balance_after = ledger.debit(account_id, amount)
+        ledger.debit(account_id, amount)
         if is_internal and receiver_id is not None:
             # T18 & T36: approved INTERNAL credits receiver immediately even if frozen.
             ledger.credit(receiver_id, amount)
+        balance_after = ledger.available(account_id)
     elif decision == "HOLD":
         balance_after = ledger.reserve_hold(
             seq=seq,
