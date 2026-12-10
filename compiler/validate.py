@@ -61,7 +61,10 @@ def validate_condition(when: Any, kw: KeywordIndex | None = None) -> list[str]:
     """Schema, operators, value shapes, nesting depth and legal fact names."""
     kw = kw or load_keywords()
     errors: list[str] = []
-    _check_node(when, kw, "when", 0, errors)
+    try:
+        _check_node(when, kw, "when", 0, errors)
+    except Exception as exc:  # defensive: never raise
+        errors.append(f"validator error: {type(exc).__name__}: {exc}")
     return errors
 
 
@@ -188,8 +191,20 @@ def check_text_coverage(text: str, when: Any) -> list[str]:
     values are said exactly as in the rule)."""
     if type(text) is not str:
         return ["text must be a string"]
+    try:
+        return _check_text_coverage(text, when)
+    except Exception as exc:  # defensive: never raise
+        return [f"validator error: {type(exc).__name__}: {exc}"]
+
+
+# A number that measures something ("40 minutes", "3 days", "90 percent").
+_MEASURE_AFTER = re.compile(r"\s*(?:minutes?|mins?|hours?|days?|percent|%)", re.IGNORECASE)
+
+
+def _check_text_coverage(text: str, when: Any) -> list[str]:
     kw = load_keywords()
     leaves = list(_walk_leaves(when))
+    has_unknown = any(type(l.get("fact")) is str and kw.is_unknown(l["fact"]) for l in leaves)
 
     int_values: set[int] = set()
     str_values: set[str] = set()
@@ -223,11 +238,16 @@ def check_text_coverage(text: str, when: Any) -> list[str]:
     # Numbers outside quotes: each must be an integer value, a window/threshold of a used
     # feature, digits in a fact name (unknown.failed_logins_40m), or part of a string value
     # ("60+", "18-25").
-    for m in _INT_RE.finditer(strip_quoted(text)):
+    plain_text = strip_quoted(text)
+    for m in _INT_RE.finditer(plain_text):
         n = int(m.group(1))
         if n in int_values or n in name_digits or abs(n) in name_digits:
             continue
         if any(str(abs(n)) in s for s in str_values):
+            continue
+        # An undefined measure ("in the 40 minutes before", a table window that doesn't
+        # exist) becomes unknown.<slug>, whose slug may not carry the number (§1.6 item 5).
+        if has_unknown and _MEASURE_AFTER.match(plain_text, m.end()):
             continue
         errors.append(f"number {n} from the text is not used in the rule")
     return errors
@@ -296,7 +316,16 @@ def _check_then(then: Any, stop: Any) -> list[str]:
 
 
 def validate_rule(text: str, when: Any, then: Any, stop: Any) -> list[str]:
-    """All checks for one compiled rule against its English text."""
+    """All checks for one compiled rule against its English text. Never raises."""
+    try:
+        return _validate_rule(text, when, then, stop)
+    except Exception as exc:  # defensive: a validator crash must never crash a compile
+        return [f"validator error: {type(exc).__name__}: {exc}"]
+
+
+def _validate_rule(text: str, when: Any, then: Any, stop: Any) -> list[str]:
+    if type(text) is not str:
+        return ["text must be a string"]
     kw = load_keywords()
     errors = validate_condition(when, kw)
     errors += _check_then(then, stop)

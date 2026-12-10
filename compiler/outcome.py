@@ -25,12 +25,25 @@ class Outcome(TypedDict):
 _QUOTED_RE = re.compile(r'"[^"]*"|“[^”]*”')
 _APOS = "['’]"
 
+# Strict forms first (exactly the §1.7 table); loose forms only when no strict form is found,
+# because "the form may vary, never the word" (§1.7).
 _DECISION_RE = re.compile(r"\b(approve|hold|decline)\s+it\b", re.IGNORECASE)
-_FREEZE_RE = re.compile(r"\bfreez(?:e|es|ing)\s+(?:the\s+)?account\b", re.IGNORECASE)
+_DECISION_LOOSE_RE = re.compile(
+    r"\b(approv(?:e|es|ed|ing)|hold(?:s|ing)?|held|declin(?:e|es|ed|ing))\b", re.IGNORECASE
+)
+_DECISION_STEMS = {"appr": "APPROVE", "hold": "HOLD", "held": "HOLD", "decl": "DECLINE"}
+
+_FREEZE_RE = re.compile(r"\bfreez(?:e|es|ing)\b|\bfrozen\b", re.IGNORECASE)
+
 _STOP_TRUE_RE = re.compile(
     rf"\b(?:don{_APOS}t|do\s+not)\s+check\s+any\s+further\s+rules?\b", re.IGNORECASE
 )
 _STOP_FALSE_RE = re.compile(r"\bkeep\s+checking\s+the\s+rest\b", re.IGNORECASE)
+_STOP_TRUE_LOOSE_RE = re.compile(r"\b(?:further|more|other|remaining|later)\s+rules?\b", re.IGNORECASE)
+_STOP_FALSE_LOOSE_RE = re.compile(
+    r"\bkeep(?:s|ing)?\s+(?:on\s+)?checking\b|\bcheck(?:ing)?\s+the\s+rest\b|\bcontinu\w*\b",
+    re.IGNORECASE,
+)
 
 
 def _reason_patterns() -> list[tuple[re.Pattern[str], str]]:
@@ -57,7 +70,17 @@ def _reason_patterns() -> list[tuple[re.Pattern[str], str]]:
     return patterns
 
 
+def _reason_loose_patterns() -> list[tuple[re.Pattern[str], str]]:
+    """The reason words alone ("account takeover"), for when "as a/an" is not said."""
+    patterns: list[tuple[re.Pattern[str], str]] = []
+    for phrase, code in load_keywords().outcome_words["reason"].items():
+        words = [w for w in phrase.lower().split() if w not in ("as", "a", "an", "with")]
+        patterns.append((re.compile(rf"\b{'\s+'.join(map(re.escape, words))}\b", re.IGNORECASE), code))
+    return patterns
+
+
 _REASON_PATTERNS = _reason_patterns()
+_REASON_LOOSE_PATTERNS = _reason_loose_patterns()
 
 
 def strip_quoted(text: str) -> str:
@@ -76,24 +99,45 @@ def parse_outcome(text: str) -> Outcome | None:
         return None
     plain = _normalize(text)
 
-    decisions = {m.group(1).upper() for m in _DECISION_RE.finditer(plain)}
-    if len(decisions) != 1:
+    decision = _one({m.group(1).upper() for m in _DECISION_RE.finditer(plain)})
+    if decision is None and not _DECISION_RE.search(plain):
+        stems = {_DECISION_STEMS[m.group(1).lower()[:4]] for m in _DECISION_LOOSE_RE.finditer(plain)}
+        decision = _one(stems)
+    if decision is None:
         return None
-    decision = decisions.pop()
 
     reasons = {code for pattern, code in _REASON_PATTERNS if pattern.search(plain)}
-    if len(reasons) != 1:
+    if not reasons:
+        reasons = {code for pattern, code in _REASON_LOOSE_PATTERNS if pattern.search(plain)}
+    reason = _one(reasons)
+    if reason is None:
         return None
-    reason = reasons.pop()
 
-    stop_true = bool(_STOP_TRUE_RE.search(plain))
-    stop_false = bool(_STOP_FALSE_RE.search(plain))
-    if stop_true == stop_false:  # neither said, or both said
+    stop = _stop(plain)
+    if stop is None:
         return None
 
     return Outcome(
         decision=decision,  # type: ignore[typeddict-item]
         reason=reason,
         freeze=bool(_FREEZE_RE.search(plain)),
-        stop=stop_true,
+        stop=stop,
     )
+
+
+def _one(values: set[str]) -> str | None:
+    """The single value found, or None when there is none or more than one (ambiguous)."""
+    return next(iter(values)) if len(values) == 1 else None
+
+
+def _stop(plain: str) -> bool | None:
+    strict_true, strict_false = bool(_STOP_TRUE_RE.search(plain)), bool(_STOP_FALSE_RE.search(plain))
+    if strict_true != strict_false:
+        return strict_true
+    if strict_true and strict_false:
+        return None
+    loose_true = bool(_STOP_TRUE_LOOSE_RE.search(plain))
+    loose_false = bool(_STOP_FALSE_LOOSE_RE.search(plain))
+    if loose_true != loose_false:
+        return loose_true
+    return None

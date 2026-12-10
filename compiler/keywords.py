@@ -48,7 +48,7 @@ _AGG_TYPES: dict[str, FactType] = {
 
 _PATH_SEGMENT = r"[A-Za-z_][A-Za-z0-9_]*"
 _EVENT_PATH_RE = re.compile(rf"^event(?:\.{_PATH_SEGMENT})+$")
-_UNKNOWN_RE = re.compile(r"^unknown\.[A-Za-z0-9_.\-]+$")
+_UNKNOWN_RE = re.compile(r"^unknown\.\S+$")  # any slug: the engine treats it as missing anyway
 
 
 class KeywordIndex:
