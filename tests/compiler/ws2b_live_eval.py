@@ -41,6 +41,29 @@ if str(ROOT) not in sys.path:
 
 from compiler import llm  # noqa: E402
 
+PROVIDERS = ("gemini",)
+
+
+def load_env(path: str) -> None:
+    """Read .env (comments and CRLF allowed); real environment variables win."""
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                if k and " " not in k:
+                    os.environ.setdefault(k, v.strip().strip('"').strip("'"))
+    except OSError:
+        pass
+
+
+def describe_config() -> dict[str, Any]:
+    """Safe summary (never the keys)."""
+    return {"models": llm._models(), "keys": len(llm._api_keys()), "base_url": llm._base_url()}
+
 
 # ---------------------------------------------------------------------------
 # Comparing conditions by meaning
@@ -279,7 +302,7 @@ def _print_report(rep: dict[str, Any], provider_note: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--provider", choices=llm.PROVIDERS, default=None)
+    ap.add_argument("--provider", choices=PROVIDERS, default=None)
     ap.add_argument("--batch", type=int, default=4, help="rules per LLM call (a ruleset usually has 1-6)")
     ap.add_argument("--budget", type=float, default=5.0)
     ap.add_argument("--only", nargs="*", default=None, help="golden ids to run")
@@ -289,10 +312,10 @@ def main() -> None:
     args = ap.parse_args()
 
     os.chdir(ROOT)
-    llm._load_dotenv(str(ROOT / ".env"))
+    load_env(str(ROOT / ".env"))
     if sys.platform == "win32":
         sys.stdout.reconfigure(encoding="utf-8")
-    print("config:", json.dumps(llm.describe_config()))
+    print("config:", json.dumps(describe_config()))
 
     if args.night0:
         rep = asyncio.run(replay_night(NIGHT0, use_llm=True))

@@ -21,7 +21,7 @@ from compiler import llm
 from compiler.prompt import SYSTEM_PROMPT, build_user_message
 from tests.compiler import ws2b_live_eval as ev
 
-llm._load_dotenv(str(ev.ROOT / ".env"))
+ev.load_env(str(ev.ROOT / ".env"))
 
 app = FastAPI(title="WS2B LLM playground", description="Try the rule-compiler LLM layer by hand.")
 
@@ -38,7 +38,7 @@ class RuleIn(BaseModel):
 
 class LLMIn(BaseModel):
     rules: list[RuleIn] = Field(default_factory=lambda: [RuleIn(**r) for r in NIGHT0_R2])
-    provider: str | None = Field(None, description="groq, gemini or null (= primary, then fallback)")
+    provider: str | None = Field(None, description="gemini or null")
     budget_s: float = 5.0
     feedback: dict[str, list[str]] | None = None
 
@@ -59,7 +59,7 @@ class GoldenIn(BaseModel):
 
 @app.get("/config", summary="Which providers/models are configured (never shows keys)")
 def config() -> dict[str, Any]:
-    return llm.describe_config()
+    return ev.describe_config()
 
 
 @app.get("/prompt", summary="The system prompt and its size")
